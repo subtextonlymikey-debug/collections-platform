@@ -79,7 +79,7 @@ jobs:
       - name: Lint (ruff)
         run: ruff check .
       - name: Tests
-        run: pytest
+        run: python -m pytest
       - name: Migrations are backward compatible with the previous release
         run: python scripts/check_migrations.py
       - name: Migrations apply, roll back and re-apply on a real PostgreSQL
@@ -144,7 +144,7 @@ jobs:
       - name: Lint (ruff)
         run: ruff check .
       - name: Tests
-        run: pytest
+        run: python -m pytest
 
   docker:
     name: docker
