@@ -1,0 +1,25 @@
+# Applied on top of docker-compose.yml for staging and production:
+#   docker compose -f docker-compose.yml -f infra/docker-compose.deploy.yml up -d --no-build
+# Images are built once by CI, pushed to GHCR and pulled here by tag (IMAGE_TAG).
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    logging: *default-logging
+  api:
+    logging: *default-logging
+  worker:
+    logging: *default-logging
+  web:
+    logging: *default-logging
+  caddy:
+    logging: *default-logging
+    environment:
+      # Real certificates need a real address and a contact e-mail.
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:?CADDY_SITE_ADDRESS is required (e.g. app.example.com)}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL is required for TLS certificates}

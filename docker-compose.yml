@@ -1,0 +1,146 @@
+# Base stack: api, worker, web, postgres, caddy.
+#
+#   Local development:  docker compose up          (this file + docker-compose.override.yml,
+#                                                    which adds hot reload and local ports)
+#   Staging/production: docker compose -f docker-compose.yml -f infra/docker-compose.deploy.yml ...
+#                       (run by infra/scripts/deploy.sh; the override file is NOT loaded)
+#
+# Every service has a health check. Every setting comes from the environment (.env).
+
+x-backend-build: &backend-build
+  context: ./backend
+  target: prod
+
+x-backend-env: &backend-env
+  ENVIRONMENT: ${ENVIRONMENT:?ENVIRONMENT is required (local|staging|production)}
+  APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN is required}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  RELEASE_VERSION: ${RELEASE_VERSION:-dev}
+  DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+  SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.0}
+  WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+  WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+  WHATSAPP_BUSINESS_ACCOUNT_ID: ${WHATSAPP_BUSINESS_ACCOUNT_ID:-}
+  WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+  WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+  RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+  RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+  RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+    volumes:
+      # Named volume: data survives restarts, `down`, and image upgrades.
+      # Only `docker compose down -v` deletes it.
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  api:
+    build: *backend-build
+    image: ${IMAGE_PREFIX:-app}/backend:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    command:
+      - uvicorn
+      - app.main:app
+      - --host=0.0.0.0
+      - --port=8000
+      - --proxy-headers
+      - --forwarded-allow-ips=*
+      - --no-access-log
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  worker:
+    build: *backend-build
+    image: ${IMAGE_PREFIX:-app}/backend:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: *backend-env
+    depends_on:
+      api:
+        # api applies migrations on start, so waiting for it keeps the worker off an old schema.
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.worker", "--healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+
+  web:
+    build:
+      context: ./web
+      target: prod
+    image: ${IMAGE_PREFIX:-app}/web:${IMAGE_TAG:-dev}
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:?ENVIRONMENT is required}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      RELEASE_VERSION: ${RELEASE_VERSION:-dev}
+      WEB_SENTRY_DSN: ${WEB_SENTRY_DSN:-}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-http://localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@localhost.invalid}
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and ACME account: losing these means re-issuing certificates.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

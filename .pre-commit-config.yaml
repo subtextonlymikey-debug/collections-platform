@@ -1,0 +1,35 @@
+# Install once per clone:   pip install pre-commit && pre-commit install
+# (or `make setup`). CI runs the same secret scan, so a skipped hook is still caught.
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+        args: ["--config=.gitleaks.toml"]
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: detect-private-key
+      - id: check-added-large-files
+        args: ["--maxkb=500"]
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-yaml
+        args: ["--allow-multiple-documents"]
+      - id: check-merge-conflict
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.4
+    hooks:
+      - id: ruff
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      - id: forbid-env-files
+        name: block committing .env files (only .env.example is allowed)
+        language: fail
+        entry: "Real .env files must never be committed. Use .env.example for documentation."
+        files: '(^|/)\.env(\..*)?$'
+        exclude: '(^|/)\.env\.example$'

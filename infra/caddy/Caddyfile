@@ -1,0 +1,44 @@
+# Reverse proxy. Addresses come from the environment so one file serves all environments.
+#   local:      CADDY_SITE_ADDRESS=http://localhost     (plain HTTP)
+#   staging:    CADDY_SITE_ADDRESS=staging.yourdomain   (automatic HTTPS)
+#   production: CADDY_SITE_ADDRESS=app.yourdomain       (automatic HTTPS)
+
+{
+	email {$ACME_EMAIL:admin@localhost.invalid}
+}
+
+# Internal-only listener used by the Docker health check (port 8080 is not published).
+:8080 {
+	respond /healthz "ok" 200
+}
+
+{$CADDY_SITE_ADDRESS:http://localhost} {
+	encode zstd gzip
+
+	# Every request gets a fresh ID at the edge (a client-supplied value is overwritten, so
+	# IDs cannot be spoofed). Backend and web put it in their JSON logs, so one request can
+	# be traced across all services.
+	request_header X-Request-ID {http.request.uuid}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# JSON access logs on stdout.
+	log {
+		output stdout
+		format json
+	}
+
+	# /api/* goes to the backend with the /api prefix removed (/api/health -> /health).
+	handle_path /api/* {
+		reverse_proxy api:8000
+	}
+
+	# Everything else is the web app.
+	handle {
+		reverse_proxy web:3000
+	}
+}
