@@ -31,6 +31,8 @@ jobs:
           prefix="ghcr.io/$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')"
           echo "IMAGE_PREFIX=$prefix" >> "$GITHUB_ENV"
           echo "IMAGE_TAG=${{ github.sha }}" >> "$GITHUB_ENV"
+          # One fresh, unique folder per deploy attempt (re-runs get their own folder too).
+          echo "RELEASE_ID=${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_ENV"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -70,15 +72,19 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
 
-      - name: Copy release files to the server
+      - name: Copy release files to a NEW release folder on the server
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
         run: |
+          release_dir="$DEPLOY_PATH/releases/$RELEASE_ID"
+          # `mkdir` without -p on the release folder: it must not exist yet, so nothing is
+          # ever extracted over files from an older release.
           git archive --format=tar "${{ github.sha }}" \
             | ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
-                "$SSH_USER@$SSH_HOST" "mkdir -p '$DEPLOY_PATH' && tar -x -C '$DEPLOY_PATH'"
+                "$SSH_USER@$SSH_HOST" \
+                "mkdir -p '$DEPLOY_PATH/releases' && mkdir '$release_dir' && tar -x -C '$release_dir'"
 
       - name: Deploy on the server
         env:
@@ -90,7 +96,7 @@ jobs:
           # The short-lived registry token travels on stdin, never on a command line.
           printf '%s\n' "$GHCR_TOKEN" | ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
             "$SSH_USER@$SSH_HOST" \
-            "cd '$DEPLOY_PATH' && IMAGE_PREFIX='${IMAGE_PREFIX}' IMAGE_TAG='${IMAGE_TAG}' RELEASE_VERSION='${IMAGE_TAG}' GHCR_USER='${{ github.actor }}' bash infra/scripts/deploy.sh"
+            "cd '$DEPLOY_PATH/releases/${RELEASE_ID}' && IMAGE_PREFIX='${IMAGE_PREFIX}' IMAGE_TAG='${IMAGE_TAG}' RELEASE_VERSION='${IMAGE_TAG}' GHCR_USER='${{ github.actor }}' bash infra/scripts/deploy.sh"
 
       - name: Verify the public URL
         run: |

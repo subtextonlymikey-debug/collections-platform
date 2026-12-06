@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
@@ -42,22 +43,45 @@ def test_ready_ok_when_database_up(make_settings, monkeypatch):
     assert client.get("/health/ready").json() == {"status": "ok", "database": "ok"}
 
 
-def test_debug_route_absent_in_production(make_settings, monkeypatch):
+STAGING_ENV = {
+    "ENVIRONMENT": "staging",
+    "APP_DOMAIN": "staging.acme.in",
+    "DATABASE_URL": "postgresql+psycopg://u:p@db:5432/x",
+    "SECRET_KEY": "k" * 40,
+    "SENTRY_DSN": "https://key@o0.ingest.sentry.io/1",
+}
+PRODUCTION_ENV = {**STAGING_ENV, "ENVIRONMENT": "production", "APP_DOMAIN": "app.acme.in"}
+HIDDEN_PATHS = ["/docs", "/openapi.json", "/redoc", "/debug/sentry-error"]
+
+
+def _client(make_settings, monkeypatch, **env):
     monkeypatch.setattr("app.main.init_sentry", lambda _settings: False)
-    prod = make_settings(
-        ENVIRONMENT="production",
-        APP_DOMAIN="app.acme.in",
-        DATABASE_URL="postgresql+psycopg://u:p@db:5432/x",
-        SECRET_KEY="k" * 40,
-        SENTRY_DSN="https://key@o0.ingest.sentry.io/1",
-        WHATSAPP_ACCESS_TOKEN="t",
-        WHATSAPP_PHONE_NUMBER_ID="1",
-        WHATSAPP_BUSINESS_ACCOUNT_ID="2",
-        WHATSAPP_VERIFY_TOKEN="v",
-        WHATSAPP_APP_SECRET="s",
-        RAZORPAY_KEY_ID="rzp_live_abc",
-        RAZORPAY_KEY_SECRET="s",
-        RAZORPAY_WEBHOOK_SECRET="w",
-    )
-    client = TestClient(create_app(prod), raise_server_exceptions=False)
-    assert client.get("/debug/sentry-error").status_code == 404
+    return TestClient(create_app(make_settings(**env)), raise_server_exceptions=False)
+
+
+@pytest.mark.parametrize("env", [STAGING_ENV, PRODUCTION_ENV], ids=["staging", "production"])
+@pytest.mark.parametrize("path", HIDDEN_PATHS)
+def test_docs_and_debug_routes_hidden_outside_local(make_settings, monkeypatch, env, path):
+    client = _client(make_settings, monkeypatch, **env)
+    assert client.get(path).status_code == 404
+
+
+def test_docs_and_debug_routes_available_in_local(make_settings, monkeypatch):
+    client = _client(make_settings, monkeypatch)
+    assert client.get("/docs").status_code == 200
+    assert client.get("/openapi.json").status_code == 200
+    # The route raises on purpose; the test client turns that into a 500, i.e. it is mounted.
+    assert client.get("/debug/sentry-error").status_code == 500
+
+
+@pytest.mark.parametrize("env", [STAGING_ENV, PRODUCTION_ENV], ids=["staging", "production"])
+def test_health_still_works_outside_local(make_settings, monkeypatch, env):
+    client = _client(make_settings, monkeypatch, **env)
+    assert client.get("/health").status_code == 200
+
+
+def test_startup_warns_about_missing_integrations(make_settings, monkeypatch):
+    calls = []
+    monkeypatch.setattr("app.main.warn_missing_integrations", lambda s: calls.append(s))
+    _client(make_settings, monkeypatch, **STAGING_ENV)
+    assert len(calls) == 1 and calls[0].environment == "staging"

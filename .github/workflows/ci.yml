@@ -80,6 +80,8 @@ jobs:
         run: ruff check .
       - name: Tests
         run: pytest
+      - name: Migrations are backward compatible with the previous release
+        run: python scripts/check_migrations.py
       - name: Migrations apply, roll back and re-apply on a real PostgreSQL
         run: |
           alembic upgrade head
@@ -98,14 +100,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Install dependencies
+      - name: Require the lock file (builds must be reproducible)
         run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            echo "::warning::web/package-lock.json is missing. Run 'npm install' in web/ and commit it."
-            npm install
+          if [ ! -f package-lock.json ]; then
+            echo "::error::web/package-lock.json is missing. Run 'npm install' in web/ and commit it."
+            exit 1
           fi
+      - name: Install dependencies (npm ci only)
+        run: npm ci
       - name: Lint (ESLint)
         run: npm run lint
       - name: Type check
@@ -114,6 +116,16 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+
+  infra:
+    name: infra
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell scripts pass shellcheck
+        run: shellcheck --severity=warning infra/scripts/*.sh infra/tests/*.sh
+      - name: Deploy script (release folders, pruning, rollback) with a fake docker
+        run: bash infra/tests/test_deploy.sh
 
   agent:
     name: agent

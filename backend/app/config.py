@@ -7,6 +7,7 @@ readable message listing EVERY problem if something is missing or unsafe.
 
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 from typing import Literal
 
@@ -19,6 +20,24 @@ Environment = Literal["local", "staging", "production"]
 PLACEHOLDER_MARKERS = ("local-dev-only", "change-me", "changeme", "replace-me", "example.com")
 
 MIN_SECRET_KEY_LENGTH = 32
+
+logger = logging.getLogger(__name__)
+
+# Integrations that do not exist in the code yet. They are OPTIONAL in every environment for
+# now: an empty group only produces a startup warning. The task that builds each integration
+# (WhatsApp: P11, Razorpay: P21) must make its own variables required at that point.
+WHATSAPP_VARIABLES = (
+    "WHATSAPP_ACCESS_TOKEN",
+    "WHATSAPP_PHONE_NUMBER_ID",
+    "WHATSAPP_BUSINESS_ACCOUNT_ID",
+    "WHATSAPP_VERIFY_TOKEN",
+    "WHATSAPP_APP_SECRET",
+)
+RAZORPAY_VARIABLES = (
+    "RAZORPAY_KEY_ID",
+    "RAZORPAY_KEY_SECRET",
+    "RAZORPAY_WEBHOOK_SECRET",
+)
 
 
 class ConfigError(RuntimeError):
@@ -48,14 +67,14 @@ class Settings(BaseSettings):
     sentry_dsn: str | None = None
     sentry_traces_sample_rate: float = Field(default=0.0, ge=0.0, le=1.0)
 
-    # --- WhatsApp (required outside local) -----------------------------------------------
+    # --- WhatsApp (optional until P11 builds it) -----------------------------------------
     whatsapp_access_token: SecretStr | None = None
     whatsapp_phone_number_id: str | None = None
     whatsapp_business_account_id: str | None = None
     whatsapp_verify_token: SecretStr | None = None
     whatsapp_app_secret: SecretStr | None = None
 
-    # --- Razorpay (required outside local) -------------------------------------------------
+    # --- Razorpay (optional until P21 builds it) -----------------------------------------
     razorpay_key_id: str | None = None
     razorpay_key_secret: SecretStr | None = None
     razorpay_webhook_secret: SecretStr | None = None
@@ -86,20 +105,10 @@ class Settings(BaseSettings):
 
         problems: list[str] = []
 
-        required: dict[str, object] = {
-            "SENTRY_DSN": self.sentry_dsn,
-            "WHATSAPP_ACCESS_TOKEN": self.whatsapp_access_token,
-            "WHATSAPP_PHONE_NUMBER_ID": self.whatsapp_phone_number_id,
-            "WHATSAPP_BUSINESS_ACCOUNT_ID": self.whatsapp_business_account_id,
-            "WHATSAPP_VERIFY_TOKEN": self.whatsapp_verify_token,
-            "WHATSAPP_APP_SECRET": self.whatsapp_app_secret,
-            "RAZORPAY_KEY_ID": self.razorpay_key_id,
-            "RAZORPAY_KEY_SECRET": self.razorpay_key_secret,
-            "RAZORPAY_WEBHOOK_SECRET": self.razorpay_webhook_secret,
-        }
-        for name, value in required.items():
-            if value is None:
-                problems.append(f"{name} is required when ENVIRONMENT={self.environment}")
+        # Only Sentry is required for now. WhatsApp and Razorpay are optional until the
+        # tasks that build them (P11, P21) make their own variables required.
+        if self.sentry_dsn is None:
+            problems.append(f"SENTRY_DSN is required when ENVIRONMENT={self.environment}")
 
         checked: dict[str, str | None] = {
             "SECRET_KEY": self.secret_key.get_secret_value(),
@@ -127,6 +136,41 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment == "production"
+
+    @property
+    def is_local(self) -> bool:
+        return self.environment == "local"
+
+    def empty_optional_integrations(self) -> dict[str, list[str]]:
+        """Names (never values) of empty variables, per integration. Empty list = all set."""
+        values: dict[str, object] = {
+            name: getattr(self, name.lower()) for name in WHATSAPP_VARIABLES + RAZORPAY_VARIABLES
+        }
+        groups = {"WhatsApp": WHATSAPP_VARIABLES, "Razorpay": RAZORPAY_VARIABLES}
+        return {
+            label: [name for name in names if values[name] is None]
+            for label, names in groups.items()
+        }
+
+
+def warn_missing_integrations(settings: Settings) -> list[str]:
+    """Log one warning per integration that has empty variables (staging/production only).
+
+    Locally these are expected to be empty, so nothing is logged. Returns the integration
+    names that were warned about.
+    """
+    if settings.is_local:
+        return []
+    warned: list[str] = []
+    for label, empty in settings.empty_optional_integrations().items():
+        if empty:
+            warned.append(label)
+            logger.warning(
+                "%s is not configured: %s empty. Features that need it are unavailable.",
+                label,
+                ", ".join(empty),
+            )
+    return warned
 
 
 def format_validation_error(error: ValidationError) -> str:

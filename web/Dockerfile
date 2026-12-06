@@ -8,9 +8,10 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
 FROM base AS deps
-COPY package.json package-lock.json* ./
-# Reproducible install when a lockfile is committed (it should be); falls back otherwise.
-RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
+# No wildcard on purpose: the build FAILS here if package-lock.json is missing.
+COPY package.json package-lock.json ./
+# `npm ci` installs exactly what the lock file says and errors if it disagrees with package.json.
+RUN npm ci
 
 FROM deps AS dev
 COPY . .

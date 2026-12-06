@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api import debug, health
-from app.config import ConfigError, Settings, get_settings
+from app.config import ConfigError, Settings, get_settings, warn_missing_integrations
 from app.logging_config import configure_logging
 from app.middleware import RequestContextMiddleware
 from app.sentry_setup import init_sentry
@@ -22,6 +22,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.log_level, settings.service_name, settings.environment, settings.release_version
     )
     init_sentry(settings)
+    warn_missing_integrations(settings)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -33,15 +34,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="Platform API",
         version=settings.release_version,
         lifespan=lifespan,
-        # No interactive docs on the public production host.
-        docs_url=None if settings.is_production else "/docs",
+        # Interactive docs and the schema exist ONLY when ENVIRONMENT=local. Staging is
+        # reachable from the internet, so it hides them exactly like production.
+        docs_url="/docs" if settings.is_local else None,
         redoc_url=None,
-        openapi_url=None if settings.is_production else "/openapi.json",
+        openapi_url="/openapi.json" if settings.is_local else None,
     )
     app.state.settings = settings
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.router)
-    if not settings.is_production:
+    if settings.is_local:
         app.include_router(debug.router)
     return app
 

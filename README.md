@@ -31,7 +31,7 @@ seconds. Wait until the log settles, then check:
 | Backend health | http://localhost/api/health | `{"status":"ok", ...}` |
 | Backend readiness (database) | http://localhost/api/health/ready | `{"status":"ok","database":"ok"}` |
 | Backend directly | http://localhost:8000/health | same as above |
-| API docs (local/staging only) | http://localhost:8000/docs | Swagger UI |
+| API docs (local only; hidden on staging and production) | http://localhost:8000/docs | Swagger UI |
 
 `docker compose ps` should show all five services (`api`, `worker`, `web`, `postgres`,
 `caddy`) as **healthy**.

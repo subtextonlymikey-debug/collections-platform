@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
-from app.config import Settings, format_validation_error
+from app.config import Settings, format_validation_error, warn_missing_integrations
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENV_EXAMPLE = REPO_ROOT / ".env.example"
@@ -17,12 +18,18 @@ def read_env_example() -> str:
         pytest.skip(".env.example is not visible from here (runs in CI)")
     return ENV_EXAMPLE.read_text(encoding="utf-8")
 
-FULL_STAGING = {
+# Everything staging needs today: only Sentry is required besides the core variables.
+MINIMAL_STAGING = {
     "ENVIRONMENT": "staging",
     "APP_DOMAIN": "staging.acme.in",
     "DATABASE_URL": "postgresql+psycopg://u:p4ss@postgres:5432/app",
     "SECRET_KEY": "s" * 48,
     "SENTRY_DSN": "https://key@o0.ingest.sentry.io/1",
+}
+
+# Staging with the optional integrations filled in as well.
+FULL_STAGING = {
+    **MINIMAL_STAGING,
     "WHATSAPP_ACCESS_TOKEN": "tok",
     "WHATSAPP_PHONE_NUMBER_ID": "111",
     "WHATSAPP_BUSINESS_ACCOUNT_ID": "222",
@@ -65,11 +72,63 @@ def test_complete_staging_config_is_valid():
     assert build(FULL_STAGING).environment == "staging"
 
 
-def test_staging_requires_third_party_keys():
-    values = {k: v for k, v in FULL_STAGING.items() if k != "RAZORPAY_KEY_SECRET"}
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_only_sentry_is_required_outside_local(environment):
+    values = {**MINIMAL_STAGING, "ENVIRONMENT": environment, "APP_DOMAIN": "app.acme.in"}
+    assert build(values).environment == environment
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_missing_sentry_dsn_fails_outside_local(environment):
+    values = {k: v for k, v in MINIMAL_STAGING.items() if k != "SENTRY_DSN"}
+    values.update(ENVIRONMENT=environment, APP_DOMAIN="app.acme.in")
     with pytest.raises(ValidationError) as exc:
         build(values)
-    assert "RAZORPAY_KEY_SECRET" in str(exc.value)
+    assert "SENTRY_DSN" in str(exc.value)
+
+
+def test_whatsapp_and_razorpay_are_not_required_outside_local():
+    settings = build(MINIMAL_STAGING)
+    assert settings.whatsapp_access_token is None
+    assert settings.razorpay_key_id is None
+
+
+def test_razorpay_key_prefix_is_still_checked_when_a_key_is_given():
+    values = {**MINIMAL_STAGING, "RAZORPAY_KEY_ID": "rzp_live_abc"}
+    with pytest.raises(ValidationError):
+        build(values)
+
+
+def test_empty_integration_variables_log_one_warning_each(caplog):
+    caplog.set_level(logging.WARNING, logger="app.config")
+    warned = warn_missing_integrations(build(MINIMAL_STAGING))
+    assert warned == ["WhatsApp", "Razorpay"]
+    messages = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(messages) == 2
+    assert "WHATSAPP_ACCESS_TOKEN" in messages[0]
+    assert "RAZORPAY_KEY_ID" in messages[1]
+
+
+def test_warning_names_only_the_empty_variables(caplog):
+    caplog.set_level(logging.WARNING, logger="app.config")
+    values = {**FULL_STAGING}
+    del values["RAZORPAY_WEBHOOK_SECRET"]
+    assert warn_missing_integrations(build(values)) == ["Razorpay"]
+    text = " ".join(r.getMessage() for r in caplog.records)
+    assert "RAZORPAY_WEBHOOK_SECRET" in text
+    assert "RAZORPAY_KEY_SECRET" not in text.replace("RAZORPAY_WEBHOOK_SECRET", "")
+
+
+def test_no_warning_when_everything_is_configured(caplog):
+    caplog.set_level(logging.WARNING, logger="app.config")
+    assert warn_missing_integrations(build(FULL_STAGING)) == []
+    assert not caplog.records
+
+
+def test_no_warning_in_local(make_settings, caplog):
+    caplog.set_level(logging.WARNING, logger="app.config")
+    assert warn_missing_integrations(make_settings()) == []
+    assert not caplog.records
 
 
 def test_placeholder_values_rejected_outside_local():
