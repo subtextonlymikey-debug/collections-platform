@@ -1,0 +1,26 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    target-branch: develop
+    schedule: { interval: weekly }
+  - package-ecosystem: pip
+    directory: /agent
+    target-branch: develop
+    schedule: { interval: weekly }
+  - package-ecosystem: npm
+    directory: /web
+    target-branch: develop
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: /backend
+    target-branch: develop
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: /web
+    target-branch: develop
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule: { interval: weekly }

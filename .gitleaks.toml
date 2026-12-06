@@ -1,0 +1,16 @@
+# Secret scanning rules (used by the pre-commit hook and by CI).
+# Starts from gitleaks' built-in ruleset and only adds an allowlist for values that are
+# deliberately fake: local-development placeholders and CI-only throwaway values.
+title = "platform gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Deliberately fake placeholder values"
+stopwords = [
+  "local-dev-only",
+  "ci-only",
+  "change-me",
+  "replace-me",
+]

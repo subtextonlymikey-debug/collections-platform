@@ -1,0 +1,176 @@
+name: CI
+
+# Runs on every pull request, and is also called by the deploy workflows so a merge commit
+# is re-verified before anything is deployed. Make these jobs REQUIRED status checks on
+# main and develop (see infra/scripts/setup-github.sh): a failing job then blocks the merge.
+
+on:
+  pull_request:
+    branches: [develop, main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # scan the full history, not just the last commit
+
+      - name: Block committed environment files
+        run: |
+          bad=$(git ls-files | grep -E '(^|/)\.env(\..*)?$' | grep -Ev '(^|/)\.env\.example$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Environment files must never be committed:"
+            echo "$bad"
+            exit 1
+          fi
+
+      - name: Install gitleaks
+        run: |
+          curl -sSfL -o gitleaks.tar.gz \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks version
+
+      - name: Scan git history for secrets
+        run: ./gitleaks git --config .gitleaks.toml --redact --verbose .
+
+  backend:
+    name: backend
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ENVIRONMENT: local
+      APP_DOMAIN: localhost
+      DATABASE_URL: postgresql+psycopg://ci:ci-only-password@localhost:5432/ci
+      SECRET_KEY: ci-only-secret-key-0000000000000000000000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Tests
+        run: python -m pytest
+      - name: Migrations are backward compatible with the previous release
+        run: python scripts/check_migrations.py
+      - name: Migrations apply, roll back and re-apply on a real PostgreSQL
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+          alembic check
+
+  web:
+    name: web
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Require the lock file (builds must be reproducible)
+        run: |
+          if [ ! -f package-lock.json ]; then
+            echo "::error::web/package-lock.json is missing. Run 'npm install' in web/ and commit it."
+            exit 1
+          fi
+      - name: Install dependencies (npm ci only)
+        run: npm ci
+      - name: Lint (ESLint)
+        run: npm run lint
+      - name: Type check
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+      - name: Build
+        run: npm run build
+
+  infra:
+    name: infra
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell scripts pass shellcheck
+        run: shellcheck --severity=warning infra/scripts/*.sh infra/tests/*.sh
+      - name: Deploy script (release folders, pruning, rollback) with a fake docker
+        run: bash infra/tests/test_deploy.sh
+
+  agent:
+    name: agent
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: agent/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Tests
+        run: python -m pytest
+
+  docker:
+    name: docker
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use the example environment (exactly what a new developer does)
+        run: cp .env.example .env
+      - name: Validate compose files
+        run: |
+          docker compose -f docker-compose.yml config --quiet
+          # The deploy overlay (used on servers) must be valid too; it needs real TLS values.
+          CADDY_SITE_ADDRESS=staging.acme.in ACME_EMAIL=ops@acme.in \
+            docker compose -f docker-compose.yml -f infra/docker-compose.deploy.yml config --quiet
+      - name: Build production images
+        run: docker compose -f docker-compose.yml build
+      - name: Start the full stack and wait for every health check
+        run: docker compose -f docker-compose.yml up -d --wait --wait-timeout 240
+      - name: Smoke test through the reverse proxy
+        run: |
+          curl --fail --silent --show-error http://localhost/api/health
+          curl --fail --silent --show-error http://localhost/api/health/ready
+          curl --fail --silent --show-error --output /dev/null http://localhost/
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.yml logs --no-color --tail=200
+      - name: Tear down
+        if: always()
+        run: docker compose -f docker-compose.yml down -v

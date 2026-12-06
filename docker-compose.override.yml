@@ -1,0 +1,62 @@
+# Loaded AUTOMATICALLY by `docker compose up` (local development only).
+# Adds: dev image targets, source bind mounts, hot reload, and localhost-only debug ports.
+# Staging/production never load this file (see infra/scripts/deploy.sh).
+
+x-reload-env: &reload-env
+  # Bind mounts from Windows/macOS do not deliver file-change events; poll instead.
+  WATCHFILES_FORCE_POLLING: "true"
+
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"   # for GUI clients such as DBeaver / psql
+
+  api:
+    build:
+      context: ./backend
+      target: dev
+    image: ${IMAGE_PREFIX:-app}/backend:local-dev
+    command:
+      - uvicorn
+      - app.main:app
+      - --host=0.0.0.0
+      - --port=8000
+      - --reload
+      - --reload-dir=/app/app
+    environment:
+      <<: *reload-env
+    volumes:
+      - ./backend:/app
+    ports:
+      - "127.0.0.1:8000:8000"   # http://localhost:8000/health
+
+  worker:
+    build:
+      context: ./backend
+      target: dev
+    image: ${IMAGE_PREFIX:-app}/backend:local-dev
+    # Restarts the worker whenever Python files under /app/app change.
+    command: ["python", "-m", "watchfiles", "python -m app.worker", "/app/app"]
+    environment:
+      <<: *reload-env
+    volumes:
+      - ./backend:/app
+
+  web:
+    build:
+      context: ./web
+      target: dev
+    image: ${IMAGE_PREFIX:-app}/web:local-dev
+    environment:
+      WATCHPACK_POLLING: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+    volumes:
+      - ./web:/app
+      # Keep container-installed dependencies; do not let the host folder hide them.
+      - /app/node_modules
+      - /app/.next
+    ports:
+      - "127.0.0.1:3000:3000"   # http://localhost:3000
+    healthcheck:
+      start_period: 90s         # `next dev` compiles on first request
+      retries: 12

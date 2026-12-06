@@ -1,0 +1,9 @@
+# Runtime dependencies (pinned). Update through Dependabot PRs.
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+pydantic==2.10.3
+pydantic-settings==2.6.1
+SQLAlchemy==2.0.36
+alembic==1.14.0
+psycopg[binary]==3.2.3
+sentry-sdk[fastapi]==2.19.2

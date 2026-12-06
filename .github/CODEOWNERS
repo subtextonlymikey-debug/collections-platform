@@ -1,0 +1,5 @@
+# Replace with your GitHub user or team, then (optionally) enable "Require review from
+# Code Owners" in branch protection. Example:
+# *            @your-org/platform-team
+# /infra/      @your-org/platform-team
+# /.github/    @your-org/platform-team
