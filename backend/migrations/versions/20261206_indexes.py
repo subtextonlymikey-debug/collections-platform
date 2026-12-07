@@ -21,7 +21,7 @@ depends_on: str | Sequence[str] | None = None
 
 # (index name, table, columns/expressions, postgresql_where)
 INDEXES: list[tuple[str, str, list, str | None]] = [
-    ("ix_parties_tenant_lower_name", "parties", ["tenant_id", sa.text("lower(name)")], None),
+    ("ix_parties_tenant_name_lower", "parties", ["tenant_id", "name_lower"], None),
     ("ix_parties_tenant_phone_e164", "parties", ["tenant_id", "phone_e164"], None),
     ("ix_invoices_tenant_status_due_date", "invoices", ["tenant_id", "status", "due_date"], None),
     ("ix_invoices_tenant_party_id", "invoices", ["tenant_id", "party_id"], None),

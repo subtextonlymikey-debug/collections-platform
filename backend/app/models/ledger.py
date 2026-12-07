@@ -15,6 +15,7 @@ from sqlalchemy import (
     ARRAY,
     Boolean,
     CheckConstraint,
+    Computed,
     Date,
     DateTime,
     ForeignKeyConstraint,
@@ -56,6 +57,9 @@ class Party(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, SoftDeleteMixin, B
     data_source_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     source_id: Mapped[str | None] = mapped_column(Text)
     name: Mapped[str] = mapped_column(Text, nullable=False)
+    # lower(name), kept by PostgreSQL itself. Searching a plain stored column lets the index be used
+    # under row level security, which lower(name) written in the query cannot (not leakproof).
+    name_lower: Mapped[str | None] = mapped_column(Text, Computed("lower(name)", persisted=True))
     phone_e164: Mapped[str | None] = mapped_column(Text)
     email: Mapped[str | None] = mapped_column(Text)
     gstin: Mapped[str | None] = mapped_column(Text)
@@ -95,7 +99,7 @@ class Party(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, SoftDeleteMixin, B
             unique=True,
             postgresql_where=_SOURCE_PREDICATE,
         ),
-        Index("ix_parties_tenant_lower_name", "tenant_id", text("lower(name)")),
+        Index("ix_parties_tenant_name_lower", "tenant_id", "name_lower"),
         Index("ix_parties_tenant_phone_e164", "tenant_id", "phone_e164"),
     )
 

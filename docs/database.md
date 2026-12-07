@@ -200,7 +200,7 @@ Tests: `tests/db/test_db_allocations.py`.
 | `invoices (tenant_id, party_id)` | A party's invoices; also supports the composite foreign key. |
 | `invoices (tenant_id, due_date) WHERE status IN ('open','partial')` | Reminder scheduler: small partial index over only unpaid invoices. |
 | `uq_invoices_source`, `uq_parties_source`, `uq_credit_notes_source` | Import dedupe; also the target for `ON CONFLICT`. |
-| `parties (tenant_id, lower(name))` | Case-insensitive name search and sorting. |
+| `parties (tenant_id, name_lower)` | Case-insensitive name search. `name_lower` is a stored column PostgreSQL fills with `lower(name)`. Search it with `=` or `LIKE`; an index on `lower(name)` itself is not used under row level security, because `lower()` is not leakproof. |
 | `parties (tenant_id, phone_e164)` | Match an incoming WhatsApp number to a party. |
 | `payments (tenant_id, received_at)` | Collections reports by date range. |
 | `payments (tenant_id, party_id)` | A party's payment history. |

@@ -59,12 +59,14 @@ def _aging_bucket(party_index: int, k: int) -> tuple[str, int]:
     return "90+", -(95 + (party_index * 7 + k * 5) % 60)
 
 
-def _seed_tenant(tenant: dict, tenant_number: int, today: date, now: datetime) -> None:
+def _seed_tenant(
+    tenant: dict, tenant_number: int, today: date, now: datetime, engine: Engine | None = None
+) -> None:
     tenant_id = _id("tenant", tenant["slug"])
     tally_id = _id(tenant["slug"], "data_source", "tally")
     manual_id = _id(tenant["slug"], "data_source", "manual")
 
-    with tenant_session(tenant_id) as session:
+    with tenant_session(tenant_id, engine=engine) as session:
         session.execute(
             insert(DataSource)
             .values(
@@ -217,7 +219,7 @@ def seed(engine: Engine | None = None) -> None:
             .on_conflict_do_nothing()
         )
     for number, tenant in enumerate(TENANTS):
-        _seed_tenant(tenant, number, today, now)
+        _seed_tenant(tenant, number, today, now, engine)
 
 
 def _count(session, model, *conditions) -> int:

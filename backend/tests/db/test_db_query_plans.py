@@ -136,14 +136,14 @@ def test_party_lookup_by_phone_uses_the_phone_index(bulk):
 
 
 def test_party_lookup_by_name_uses_the_lower_name_index(bulk):
-    """Case-insensitive name search. Under row level security PostgreSQL only uses a condition
-    in the index when every function in it is 'leakproof'; if lower() is not, the condition
-    degrades to a filter and this test fails. That is the point of running it."""
+    """Case-insensitive name search. Under row level security PostgreSQL only uses an index
+    condition when every function in it is 'leakproof', and lower() is not. So the search goes
+    through the stored column name_lower (= lower(name)) with a plain equality, which is."""
     print("\nparty by name (case-insensitive):")
-    nodes = explain(bulk, "SELECT id FROM parties WHERE lower(name) = 'party 777 stores'")
+    nodes = explain(bulk, "SELECT id FROM parties WHERE name_lower = 'party 777 enterprises'")
     used = index_scans(nodes)
-    assert "ix_parties_tenant_lower_name" in used, used
-    assert "lower(name)" in used["ix_parties_tenant_lower_name"], used
+    assert "ix_parties_tenant_name_lower" in used, used
+    assert "name_lower" in used["ix_parties_tenant_name_lower"], used
     assert_no_seq_scan(nodes, "parties")
 
 

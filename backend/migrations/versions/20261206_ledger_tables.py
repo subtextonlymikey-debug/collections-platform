@@ -99,6 +99,7 @@ def upgrade() -> None:
         sa.Column("data_source_id", sa.Uuid(), nullable=False),
         sa.Column("source_id", sa.Text(), nullable=True),
         sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("name_lower", sa.Text(), sa.Computed("lower(name)", persisted=True)),
         sa.Column("phone_e164", sa.Text(), nullable=True),
         sa.Column("email", sa.Text(), nullable=True),
         sa.Column("gstin", sa.Text(), nullable=True),
