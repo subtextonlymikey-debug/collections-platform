@@ -8,19 +8,66 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from app.db import system_session, tenant_session
-from app.models import AuditLog, Base, Invoice, Party, Tenant, User
+from app.models import (
+    ApiKey,
+    AuditLog,
+    Base,
+    CreditNote,
+    Invoice,
+    Party,
+    PaymentAllocation,
+    Tenant,
+    User,
+)
 
 T = Base.metadata.tables
 RLS_TABLES = sorted(
     name for name, table in T.items() if "tenant_id" in table.c and name != "webhook_events"
 )
 FINANCIAL_TABLES = ["parties", "invoices", "payments", "payment_allocations", "credit_notes"]
+
+
+def _add_rows_missing_from_the_base_tenant(database, tenant) -> None:
+    """The shared tenant fixture has no API key, credit note or payment allocation. These tests
+    need one row in every table: a table with no rows would pass them for the wrong reason."""
+    with tenant_session(tenant.id, engine=database.app_engine) as session:
+        session.execute(
+            insert(ApiKey).values(
+                tenant_id=tenant.id, label="Agent", key_prefix=f"pfx_{uuid.uuid4().hex[:12]}",
+                key_hash="hash",
+            )
+        )  # fmt: skip
+        session.execute(
+            insert(CreditNote).values(
+                tenant_id=tenant.id, party_id=tenant.party_id, data_source_id=tenant.source_id,
+                number="CN-1", amount=Decimal("5.00"), issued_on=date(2026, 1, 1),
+            )
+        )  # fmt: skip
+        session.execute(
+            insert(PaymentAllocation).values(
+                tenant_id=tenant.id, payment_id=tenant.payment_id, invoice_id=tenant.invoice_id,
+                amount=Decimal("1.00"),
+            )
+        )  # fmt: skip
+
+
+@pytest.fixture
+def tenant_a(tenant_a, migrated_db):
+    _add_rows_missing_from_the_base_tenant(migrated_db, tenant_a)
+    return tenant_a
+
+
+@pytest.fixture
+def tenant_b(tenant_b, migrated_db):
+    _add_rows_missing_from_the_base_tenant(migrated_db, tenant_b)
+    return tenant_b
 
 
 def count(db, tenant, table) -> int:

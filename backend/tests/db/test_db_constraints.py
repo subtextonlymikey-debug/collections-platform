@@ -159,8 +159,11 @@ def test_same_source_id_is_never_stored_twice(migrated_db, tenant_a, table):
             pg_insert(T[table])
             .values(**{**valid_row(table, tenant_a), "source_id": "SRC-1"})
             .on_conflict_do_nothing()
+            .returning(T[table].c.tenant_id)
         )
-        assert result.rowcount == 0
+        # RETURNING gives back no row when the conflicting row was skipped. (rowcount is -1 for
+        # some INSERT ... RETURNING statements, so it is not used here.)
+        assert result.all() == []
         count = session.execute(
             select(func.count()).select_from(T[table]).where(T[table].c.source_id == "SRC-1")
         ).scalar_one()
@@ -192,8 +195,9 @@ def test_webhook_event_repeated_is_rejected(migrated_db, tenant_a):
             pg_insert(T["webhook_events"])
             .values(**{**valid_row("webhook_events", tenant_a), "event_id": "evt-1"})
             .on_conflict_do_nothing()
+            .returning(T["webhook_events"].c.event_id)
         )
-        assert again.rowcount == 0  # "already received": processed once, not twice
+        assert again.all() == []  # "already received": processed once, not twice
 
 
 def test_gateway_payment_delivered_twice_is_one_payment(migrated_db, tenant_a):
