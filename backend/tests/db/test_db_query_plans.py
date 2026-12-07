@@ -9,6 +9,7 @@ filter on (not just the tenant prefix), and (c) there is no sequential scan of t
 from __future__ import annotations
 
 import json
+
 import pytest
 from sqlalchemy import func, select, text
 

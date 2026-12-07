@@ -23,9 +23,9 @@ class Money(TypeDecorator):
     def process_bind_param(self, value, dialect):
         if value is None:
             return None
-        if isinstance(value, bool) or isinstance(value, float):
+        if isinstance(value, bool | float):
             raise TypeError("Money must be a Decimal (or int / str), never float or bool")
-        if isinstance(value, (int, str)):
+        if isinstance(value, int | str):
             value = Decimal(value)
         if not isinstance(value, Decimal):
             raise TypeError(f"Money cannot be built from {type(value).__name__}")

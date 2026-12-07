@@ -8,6 +8,7 @@ from sqlalchemy import text
 
 from app import seed
 
+
 def row_counts(database) -> dict[str, int]:
     """Counts through the owner connection (a superuser in CI, so RLS does not hide rows).
     The table names are a fixed constant, not user input."""

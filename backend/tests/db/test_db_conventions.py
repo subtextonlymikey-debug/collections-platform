@@ -65,7 +65,7 @@ def test_every_index_starts_with_tenant_id(table):
 def test_no_float_and_no_enum_types_anywhere():
     for table in TABLES:
         for column in table.c:
-            assert not isinstance(column.type, (Float, Enum, ENUM)), (table.name, column.name)
+            assert not isinstance(column.type, Float | Enum | ENUM), (table.name, column.name)
 
 
 def test_every_money_column_uses_the_exact_money_type():

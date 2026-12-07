@@ -39,7 +39,7 @@ def test_upgrade_downgrade_upgrade(make_database):
 
     command.upgrade(config, "head")
     assert _tables(database) == EXPECTED_TABLES
-    assert CUSTOM_FUNCTIONS <= _functions(database)
+    assert _functions(database) >= CUSTOM_FUNCTIONS
     print("upgrade ok:", sorted(_tables(database)))
 
     command.downgrade(config, "base")

@@ -186,7 +186,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Use the example environment (exactly what a new developer does)
-        run: cp .env.example .env
+        run: |
+          cp .env.example .env
+          # Shared CI runners can already use port 443 (the stack then fails with "address already
+          # in use"). The checks below only need port 80, so move HTTPS to a free high port.
+          sed -i 's/^HTTPS_PORT=.*/HTTPS_PORT=8443/' .env
+          grep -x "HTTPS_PORT=8443" .env
       - name: Validate compose files
         run: |
           docker compose -f docker-compose.yml config --quiet
