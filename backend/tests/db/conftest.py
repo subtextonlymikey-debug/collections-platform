@@ -80,6 +80,9 @@ class Database:
         cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
         cfg.attributes["owner_url"] = self.owner_url
         cfg.attributes["app_url"] = self.app_url
+        # Fixed value: the migration must not depend on which environment variables a test left set
+        # (env.py otherwise loads the full application settings, which a test may have cleared).
+        cfg.attributes["lock_timeout_ms"] = 5000
         return cfg
 
     def migrate(self) -> None:
