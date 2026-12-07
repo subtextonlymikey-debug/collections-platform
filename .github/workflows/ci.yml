@@ -44,15 +44,22 @@ jobs:
       - name: Scan git history for secrets
         run: ./gitleaks git --config .gitleaks.toml --redact --verbose .
 
-  backend:
-    name: backend
+  # The backend job runs once per supported PostgreSQL version: the oldest the docs promise (13),
+  # the one docker compose runs (16) and a newer one (18). The required status check named
+  # "backend" is the gate job below, so branch protection does not need to know the versions.
+  backend-postgres:
+    name: backend (postgres ${{ matrix.postgres }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: [13, 16, 18]
     defaults:
       run:
         working-directory: backend
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:${{ matrix.postgres }}-alpine
         env:
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci-only-password
@@ -67,7 +74,10 @@ jobs:
       ENVIRONMENT: local
       APP_DOMAIN: localhost
       DATABASE_URL: postgresql+psycopg://ci:ci-only-password@localhost:5432/ci
+      APP_DATABASE_URL: postgresql+psycopg://app_runtime_login:ci-only-app-password@localhost:5432/ci
       SECRET_KEY: ci-only-secret-key-0000000000000000000000
+      # Database tests FAIL (not skip) if PostgreSQL is missing.
+      REQUIRE_DB: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -78,7 +88,7 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - name: Lint (ruff)
         run: ruff check .
-      - name: Tests
+      - name: Tests (database tests run against postgres ${{ matrix.postgres }})
         run: python -m pytest
       - name: Migrations are backward compatible with the previous release
         run: python scripts/check_migrations.py
@@ -88,6 +98,30 @@ jobs:
           alembic downgrade base
           alembic upgrade head
           alembic check
+      - name: Seed data is idempotent (run twice, identical output)
+        run: |
+          python -m app.seed | tee seed1.txt
+          python -m app.seed | tee seed2.txt
+          diff seed1.txt seed2.txt
+      - name: "Proof: migrations round trip and tenant isolation (verbose output)"
+        run: python -m pytest tests/db/test_db_migrations.py tests/db/test_db_isolation.py -v -s
+      - name: "Proof: migrations with data in the tables and lock_timeout"
+        run: python -m pytest tests/db/test_db_migrations_with_data.py tests/db/test_db_migration_locks.py -v -s
+      - name: "Proof: queries use the documented indexes (EXPLAIN on 100,000 invoices)"
+        run: python -m pytest tests/db/test_db_query_plans.py -v -s
+      - name: Show the PostgreSQL version this leg ran against
+        run: psql "postgresql://ci:ci-only-password@localhost:5432/ci" -tAc "select version()"
+
+  backend:
+    name: backend
+    runs-on: ubuntu-24.04
+    needs: backend-postgres
+    if: always()
+    steps:
+      - name: Every PostgreSQL version must have passed
+        run: |
+          echo "backend-postgres result: ${{ needs.backend-postgres.result }}"
+          test "${{ needs.backend-postgres.result }}" = "success"
 
   web:
     name: web
@@ -152,7 +186,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Use the example environment (exactly what a new developer does)
-        run: cp .env.example .env
+        run: |
+          cp .env.example .env
+          # Shared CI runners can already use port 443 (the stack then fails with "address already
+          # in use"). The checks below only need port 80, so move HTTPS to a free high port.
+          sed -i 's/^HTTPS_PORT=.*/HTTPS_PORT=8443/' .env
+          grep -x "HTTPS_PORT=8443" .env
       - name: Validate compose files
         run: |
           docker compose -f docker-compose.yml config --quiet
@@ -163,6 +202,26 @@ jobs:
         run: docker compose -f docker-compose.yml build
       - name: Start the full stack and wait for every health check
         run: docker compose -f docker-compose.yml up -d --wait --wait-timeout 240
+      - name: migrate ran once and finished; api and worker have no owner database URL
+        run: |
+          docker compose -f docker-compose.yml ps --all --format '{{.Service}} {{.State}} {{.ExitCode}}' | tee ps.txt
+          grep -qx 'migrate exited 0' ps.txt
+          docker compose -f docker-compose.yml config --format json > config.json
+          jq -e '[.services.api.environment, .services.worker.environment] | all(has("DATABASE_URL") | not)' config.json
+          jq -e '.services.migrate.environment | has("DATABASE_URL")' config.json
+          # (`! cmd` would never fail under `set -e`, so test the exit status explicitly)
+          for service in api worker; do
+            if docker compose -f docker-compose.yml exec -T "$service" printenv DATABASE_URL; then
+              echo "::error::$service has the owner DATABASE_URL"; exit 1
+            fi
+          done
+          docker compose -f docker-compose.yml exec -T api printenv APP_DATABASE_URL > /dev/null
+      - name: "Proof: fresh clone has the tables, with row level security"
+        run: |
+          psql_in_db() { docker compose -f docker-compose.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' -- "$@"; }
+          psql_in_db -c '\dt'
+          psql_in_db -c "select relname, relrowsecurity as rls, relforcerowsecurity as forced from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' order by relname"
+          test "$(psql_in_db -tAc "select count(*) from pg_tables where schemaname = 'public' and tablename <> 'alembic_version'")" = "12"
       - name: Smoke test through the reverse proxy
         run: |
           curl --fail --silent --show-error http://localhost/api/health

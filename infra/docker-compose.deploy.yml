@@ -11,6 +11,8 @@ x-logging: &default-logging
 services:
   postgres:
     logging: *default-logging
+  migrate:
+    logging: *default-logging
   api:
     logging: *default-logging
   worker:

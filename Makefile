@@ -30,11 +30,11 @@ fmt:
 	docker compose run --rm --no-deps api ruff format .
 	docker compose run --rm --no-deps api ruff check --fix .
 
-migrate:          ## apply migrations
-	docker compose exec api alembic upgrade head
+migrate:          ## apply migrations (one-shot job that holds the owner credentials)
+	docker compose run --rm migrate
 
-revision:         ## make migrate-file:  make revision m="add invoices"
-	docker compose exec api alembic revision -m "$(m)"
+revision:         ## new migration from the models:  make revision m="add invoices"
+	docker compose run --rm migrate alembic revision --autogenerate -m "$(m)"
 
 psql:
 	docker compose exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'

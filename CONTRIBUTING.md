@@ -71,6 +71,9 @@ How it is enforced:
   and the PR checklist makes the author confirm it.
 * **PR checklist:** the "Database change?" item in `.github/PULL_REQUEST_TEMPLATE.md`.
 
+Adding a table? Follow the checklist in `docs/database.md` > "Adding a table" (tenant_id, row level
+security, grants, updated_at trigger, naming). A test fails if a tenant table has no RLS.
+
 ## Checks you can run locally
 
 ```bash

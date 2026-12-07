@@ -33,8 +33,8 @@ seconds. Wait until the log settles, then check:
 | Backend directly | http://localhost:8000/health | same as above |
 | API docs (local only; hidden on staging and production) | http://localhost:8000/docs | Swagger UI |
 
-`docker compose ps` should show all five services (`api`, `worker`, `web`, `postgres`,
-`caddy`) as **healthy**.
+`docker compose ps` should show `api`, `worker`, `web`, `postgres` and `caddy` as **healthy**.
+`migrate` runs once and shows as `exited (0)`: that is correct.
 
 ### Everyday commands
 
@@ -43,7 +43,7 @@ docker compose up            # start (hot reload: edit code, services reload aut
 docker compose down          # stop; database data is KEPT (named volume)
 docker compose down -v       # stop and DELETE the local database (fresh start)
 docker compose logs -f api   # follow one service's logs (JSON lines)
-docker compose exec api alembic upgrade head      # apply migrations
+docker compose run --rm migrate                      # apply migrations (also runs on `up`)
 docker compose run --rm --no-deps api pytest      # backend tests
 docker compose run --rm --no-deps web npm test    # web tests
 ```

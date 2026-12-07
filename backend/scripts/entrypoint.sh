@@ -1,12 +1,6 @@
 #!/bin/sh
-# Container entrypoint: optionally apply database migrations, then run the command.
-# Only the api service sets RUN_MIGRATIONS=true (see docker-compose.yml), so the
-# worker never races it. The worker starts only after the api is healthy.
+# Container entrypoint: runs the command. It does NOT apply migrations: those run in the one-shot
+# "migrate" service (docker-compose.yml), the only container that holds the owner database URL.
 set -eu
-
-if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
-  echo "Applying database migrations (alembic upgrade head)..."
-  alembic upgrade head
-fi
 
 exec "$@"
