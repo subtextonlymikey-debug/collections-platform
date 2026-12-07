@@ -9,6 +9,7 @@ _BASE_ENV = {
     "ENVIRONMENT": "local",
     "APP_DOMAIN": "localhost",
     "DATABASE_URL": "postgresql+psycopg://test:ci-only@localhost:5432/test",
+    "APP_DATABASE_URL": "postgresql+psycopg://test_rt:ci-only-rt@localhost:5432/test",
     "SECRET_KEY": "ci-only-secret-key-0000000000000000000000",
 }
 for _key, _value in _BASE_ENV.items():

@@ -13,6 +13,7 @@ from typing import Literal
 
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 Environment = Literal["local", "staging", "production"]
 
@@ -58,7 +59,20 @@ class Settings(BaseSettings):
     service_name: str = "backend"
 
     # --- Database -----------------------------------------------------------------
-    database_url: str
+    # database_url: OWNER / migration role. Used only by Alembic, so ONLY the one-shot "migrate"
+    # service sets it. api and worker do not get it (a test enforces that), hence optional here.
+    # app_database_url: RUNTIME role. Not the table owner, no BYPASSRLS, so row level
+    # security always applies to it. The application engine uses this one.
+    database_url: str | None = None
+    app_database_url: str
+    db_pool_size: int = Field(default=10, ge=1, le=100)
+    db_max_overflow: int = Field(default=10, ge=0, le=100)
+    db_pool_timeout_seconds: int = Field(default=30, ge=1, le=300)
+    db_pool_recycle_seconds: int = Field(default=1800, ge=30)
+    db_statement_timeout_ms: int = Field(default=30000, ge=100)
+    # Migrations give up instead of waiting for a lock longer than this (they would otherwise
+    # queue behind, and then block, live traffic).
+    migration_lock_timeout_ms: int = Field(default=5000, ge=100, le=600000)
 
     # --- Security ------------------------------------------------------------------
     secret_key: SecretStr
@@ -91,12 +105,29 @@ class Settings(BaseSettings):
             raise ValueError(f"must be at least {MIN_SECRET_KEY_LENGTH} characters")
         return value
 
-    @field_validator("database_url")
+    @field_validator("database_url", "app_database_url")
     @classmethod
-    def _check_database_url(cls, value: str) -> str:
+    def _check_database_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
         if not value.startswith(("postgresql://", "postgresql+psycopg://")):
             raise ValueError("must start with postgresql+psycopg:// (PostgreSQL via psycopg 3)")
         return value
+
+    @model_validator(mode="after")
+    def _check_database_roles_differ(self) -> Settings:
+        # The whole point of the split: the runtime must NOT connect as the owner/migration
+        # role, because owners and superusers are not held back by row level security.
+        owner = make_url(self.database_url).username if self.database_url else None
+        runtime = make_url(self.app_database_url).username
+        if not runtime or not make_url(self.app_database_url).password:
+            raise ValueError("APP_DATABASE_URL must contain a user name and a password")
+        if owner is not None and owner == runtime:
+            raise ValueError(
+                "APP_DATABASE_URL must use a different database user than DATABASE_URL "
+                "(the runtime role must not be the owner)"
+            )
+        return self
 
     @model_validator(mode="after")
     def _check_environment_rules(self) -> Settings:
@@ -113,6 +144,7 @@ class Settings(BaseSettings):
         checked: dict[str, str | None] = {
             "SECRET_KEY": self.secret_key.get_secret_value(),
             "DATABASE_URL": self.database_url,
+            "APP_DATABASE_URL": self.app_database_url,
             "APP_DOMAIN": self.app_domain,
         }
         for name, value in checked.items():

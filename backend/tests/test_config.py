@@ -23,6 +23,7 @@ MINIMAL_STAGING = {
     "ENVIRONMENT": "staging",
     "APP_DOMAIN": "staging.acme.in",
     "DATABASE_URL": "postgresql+psycopg://u:p4ss@postgres:5432/app",
+    "APP_DATABASE_URL": "postgresql+psycopg://u_rt:rt-p4ss@postgres:5432/app",
     "SECRET_KEY": "s" * 48,
     "SENTRY_DSN": "https://key@o0.ingest.sentry.io/1",
 }
@@ -50,10 +51,24 @@ def test_local_needs_only_core_variables(make_settings):
 
 
 def test_missing_required_variable_fails(base_env):
-    del base_env["DATABASE_URL"]
+    del base_env["APP_DATABASE_URL"]
     with pytest.raises(ValidationError) as exc:
         build(base_env)
-    assert "DATABASE_URL" in format_validation_error(exc.value)
+    assert "APP_DATABASE_URL" in format_validation_error(exc.value)
+
+
+def test_runtime_does_not_need_the_owner_database_url(base_env):
+    """Only the one-shot migrate service gets DATABASE_URL; api and worker must start without it."""
+    del base_env["DATABASE_URL"]
+    assert build(base_env).database_url is None
+
+
+def test_runtime_and_owner_must_be_different_database_users():
+    same_user = "postgresql+psycopg://u:other@postgres:5432/app"
+    values = {**MINIMAL_STAGING, "APP_DATABASE_URL": same_user}
+    with pytest.raises(ValidationError) as exc:
+        build(values)
+    assert "different database user" in format_validation_error(exc.value)
 
 
 def test_short_secret_key_rejected(base_env):

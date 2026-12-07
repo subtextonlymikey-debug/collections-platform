@@ -30,8 +30,27 @@ servers** (or at minimum separate directories with a different `COMPOSE_PROJECT_
    cd /opt/app && cp /path/to/.env.example .env && chmod 600 .env && nano .env
    ```
    Set at minimum: `ENVIRONMENT` (`staging` or `production`), `APP_DOMAIN`,
-   `CADDY_SITE_ADDRESS` (same host name), `ACME_EMAIL`, a **new** strong `POSTGRES_PASSWORD`
-   and matching `DATABASE_URL`, a new `SECRET_KEY`, `SENTRY_DSN` and `WEB_SENTRY_DSN`.
+   `CADDY_SITE_ADDRESS` (same host name), `ACME_EMAIL`, a **new** strong `POSTGRES_PASSWORD`,
+   the two database URLs below, a new `SECRET_KEY`, `SENTRY_DSN` and `WEB_SENTRY_DSN`.
+
+   **Two database URLs are required** (the deploy fails without either; replace every
+   `local-dev-only` value):
+
+   | Variable | Role | Used by |
+   |---|---|---|
+   | `DATABASE_URL` | **owner**: the user created by `POSTGRES_USER`; matches `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | only the one-shot `migrate` service |
+   | `APP_DATABASE_URL` | **runtime**: a *different* user name with its *own* new password, e.g. `postgresql+psycopg://app_runtime_login:<new password>@postgres:5432/<POSTGRES_DB>` | `api` and `worker` (and `migrate`, which creates this user) |
+
+   You do **not** create the runtime user by hand: `migrate` creates it, makes it a member of the
+   `app_runtime` group role, and re-applies its password on every deploy (so rotating it means
+   editing `APP_DATABASE_URL` and redeploying). It is not the table owner and cannot bypass
+   row level security. The backend refuses to start if both URLs use the same user.
+   Optional: `MIGRATION_LOCK_TIMEOUT_MS` (default 5000), `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`,
+   `DB_POOL_TIMEOUT_SECONDS`, `DB_POOL_RECYCLE_SECONDS`, `DB_STATEMENT_TIMEOUT_MS`.
+
+   **Before the first deploy that includes P2, add `APP_DATABASE_URL` to the existing server
+   `.env`** (staging and production), otherwise `docker compose` stops with
+   `APP_DATABASE_URL is required`.
    `COMPOSE_PROJECT_NAME` **must be set** (keeps the database volume the same across
    releases; `deploy.sh` refuses to run without it). WhatsApp and Razorpay values are
    optional until those features exist (P11, P21); if empty the backend logs a warning at
@@ -77,6 +96,14 @@ server in to ghcr.io with its short-lived `GITHUB_TOKEN`.
 | Sentry connected | Locally call `GET http://localhost/api/debug/sentry-error` (with `SENTRY_DSN` set in `.env`): the error appears in Sentry. The route and `/docs` exist only when `ENVIRONMENT=local`. |
 
 ## Operating notes
+
+* **Migrations:** every deploy first runs the one-shot `migrate` service (`alembic upgrade head`,
+  as the owner role). `api` and `worker` start only after it exits successfully, and they never
+  receive `DATABASE_URL`. A migration that cannot get a lock within `MIGRATION_LOCK_TIMEOUT_MS`
+  fails the deploy instead of blocking traffic; re-run the deploy at a quieter moment. Needs Docker
+  Compose v2.20 or newer on the server (`docker compose version`), because `up --wait` must
+  accept a service that finishes. To run migrations by hand:
+  `docker compose -f docker-compose.yml -f infra/docker-compose.deploy.yml run --rm migrate`.
 
 * **Releases:** every deploy extracts into a fresh `releases/<sha>-<run>-<attempt>/` folder
   (files deleted from the repo cannot linger), and `current` is switched to it only after
