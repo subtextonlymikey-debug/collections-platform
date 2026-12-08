@@ -2,7 +2,7 @@
 
 ``auth_env`` builds on the existing ``make_database`` (a freshly migrated throw-away PostgreSQL
 database, from tests/db/conftest.py) and ``make_settings`` fixtures. The tests that use it live in
-tests/db/ so those fixtures are visible. It is the single place to adapt if those fixtures are renamed.
+tests/db/ so those fixtures are visible.
 """
 
 from __future__ import annotations
