@@ -12,7 +12,7 @@ extend-exclude = ["migrations/versions"]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "S", "C4", "RUF"]
 
 [tool.ruff.lint.flake8-bugbear]
-extend-immutable-calls = ["fastapi.Depends"]
+extend-immutable-calls = ["fastapi.Depends", "app.auth.dependencies.require", "app.auth.dependencies.require_scope"]
 
 [tool.ruff.lint.per-file-ignores]
 # SIM117: tests nest `pytest.raises` around `tenant_session` on purpose (error is raised at commit)
