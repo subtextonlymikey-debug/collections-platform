@@ -77,6 +77,19 @@ class Settings(BaseSettings):
     # --- Security ------------------------------------------------------------------
     secret_key: SecretStr
 
+    # --- Authentication (P3) ---
+    access_token_ttl_minutes: int = Field(default=15, ge=1, le=60)
+    refresh_token_ttl_days: int = Field(default=30, ge=1, le=90)
+    password_min_length: int = Field(default=12, ge=12, le=128)
+    login_max_failures: int = Field(default=5, ge=1, le=20)
+    login_lock_minutes: int = Field(default=15, ge=1, le=1440)
+    # Argon2id parameters (library defaults; the floors follow the OWASP minimum).
+    argon2_time_cost: int = Field(default=3, ge=2, le=10)
+    argon2_memory_kib: int = Field(default=65536, ge=19456, le=1048576)
+    argon2_parallelism: int = Field(default=4, ge=1, le=16)
+    # Path the browser sends the refresh cookie to (the PUBLIC path, i.e. with the /api prefix).
+    refresh_cookie_path: str = "/api/auth/refresh"
+
     # --- Sentry ---------------------------------------------------------------------
     sentry_dsn: str | None = None
     sentry_traces_sample_rate: float = Field(default=0.0, ge=0.0, le=1.0)
