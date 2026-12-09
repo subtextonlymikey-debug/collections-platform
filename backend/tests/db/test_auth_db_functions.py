@@ -153,7 +153,7 @@ def test_only_the_runtime_role_can_execute_the_functions(world):
         "SELECT routine_name, grantee FROM information_schema.routine_privileges "
         "WHERE routine_name LIKE 'auth\\_find\\_%' AND privilege_type = 'EXECUTE'"
     )
-    grantees = {(name, grantee) for name, grantee in rows}
+    grantees = {tuple(row) for row in rows}
     assert ("auth_find_login_user", "PUBLIC") not in grantees
     assert ("auth_find_api_key", "PUBLIC") not in grantees
     assert ("auth_find_login_user", "app_runtime") in grantees
