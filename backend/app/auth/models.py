@@ -29,7 +29,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
-from app.models.base import IdMixin, TenantMixin, TimestampMixin
+from app.models.base import TenantMixin, TimestampMixin, UUIDPrimaryKeyMixin
 from app.models.identity import ApiKey, User
 
 USERS: Table = User.__table__  # type: ignore[assignment]
@@ -56,7 +56,7 @@ if "uq_api_keys_key_prefix" not in {index.name for index in API_KEYS.indexes}:
     Index("uq_api_keys_key_prefix", API_KEYS.c.key_prefix, unique=True)
 
 
-class RefreshToken(IdMixin, TimestampMixin, TenantMixin, Base):
+class RefreshToken(UUIDPrimaryKeyMixin, TimestampMixin, TenantMixin, Base):
     """Only the SHA-256 hash of the token is stored. Each use retires the row (``rotated_at``)
     and creates the next one in the same family; presenting a retired token revokes the family."""
 
