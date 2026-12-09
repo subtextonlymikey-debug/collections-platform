@@ -52,9 +52,6 @@ _add_columns(
 )
 _add_columns(API_KEYS, Column("expires_at", DateTime(timezone=True)))
 
-if "uq_api_keys_key_prefix" not in {index.name for index in API_KEYS.indexes}:
-    Index("uq_api_keys_key_prefix", API_KEYS.c.key_prefix, unique=True)
-
 
 class RefreshToken(UUIDPrimaryKeyMixin, TimestampMixin, TenantMixin, Base):
     """Only the SHA-256 hash of the token is stored. Each use retires the row (``rotated_at``)
@@ -78,7 +75,7 @@ class RefreshToken(UUIDPrimaryKeyMixin, TimestampMixin, TenantMixin, Base):
     __table_args__ = (
         ForeignKeyConstraint(["tenant_id", "user_id"], ["users.tenant_id", "users.id"]),
         CheckConstraint("char_length(token_hash) = 64", name="token_hash_is_sha256_hex"),
-        Index("uq_refresh_tokens_token_hash", "token_hash", unique=True),
+        Index("uq_refresh_tokens_tenant_token_hash", "tenant_id", "token_hash", unique=True),
         Index("ix_refresh_tokens_tenant_user", "tenant_id", "user_id"),
         Index("ix_refresh_tokens_tenant_family", "tenant_id", "family_id"),
     )

@@ -39,7 +39,6 @@ def upgrade() -> None:
         ),
     )
     op.add_column("api_keys", sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True))
-    op.create_index("uq_api_keys_key_prefix", "api_keys", ["key_prefix"], unique=True)
 
     op.create_table(
         "refresh_tokens",
@@ -72,10 +71,12 @@ def upgrade() -> None:
         sa.CheckConstraint("char_length(token_hash) = 64", name="token_hash_is_sha256_hex"),
     )
     op.execute(
-        "CREATE TRIGGER trg_refresh_tokens_updated_at BEFORE UPDATE ON refresh_tokens "
+        "CREATE TRIGGER trg_refresh_tokens_set_updated_at BEFORE UPDATE ON refresh_tokens "
         "FOR EACH ROW EXECUTE FUNCTION set_updated_at()"
     )
-    op.create_index("uq_refresh_tokens_token_hash", "refresh_tokens", ["token_hash"], unique=True)
+    op.create_index(
+        "uq_refresh_tokens_tenant_token_hash", "refresh_tokens", ["tenant_id", "token_hash"], unique=True
+    )
     op.create_index("ix_refresh_tokens_tenant_user", "refresh_tokens", ["tenant_id", "user_id"])
     op.create_index(
         "ix_refresh_tokens_tenant_family", "refresh_tokens", ["tenant_id", "family_id"]
@@ -84,7 +85,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("refresh_tokens")
-    op.drop_index("uq_api_keys_key_prefix", table_name="api_keys")
     op.drop_column("api_keys", "expires_at")
     for column in (
         "must_change_password",

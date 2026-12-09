@@ -7,13 +7,14 @@ the database (row level security), not from remembering to filter.
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 
+from app.auth.models import RefreshToken
 from app.db import system_session, tenant_session
 from app.models import (
     ApiKey,
@@ -35,8 +36,10 @@ FINANCIAL_TABLES = ["parties", "invoices", "payments", "payment_allocations", "c
 
 
 def _add_rows_missing_from_the_base_tenant(database, tenant) -> None:
-    """The shared tenant fixture has no API key, credit note or payment allocation. These tests
-    need one row in every table: a table with no rows would pass them for the wrong reason."""
+    """Rows the shared tenant fixture lacks: API key, credit note, refresh token, allocation.
+
+    These tests need one row in every table: an empty table would pass them for the wrong reason.
+    """
     with tenant_session(tenant.id, engine=database.app_engine) as session:
         session.execute(
             insert(ApiKey).values(
@@ -48,6 +51,12 @@ def _add_rows_missing_from_the_base_tenant(database, tenant) -> None:
             insert(CreditNote).values(
                 tenant_id=tenant.id, party_id=tenant.party_id, data_source_id=tenant.source_id,
                 number="CN-1", amount=Decimal("5.00"), issued_on=date(2026, 1, 1),
+            )
+        )  # fmt: skip
+        session.execute(
+            insert(RefreshToken).values(
+                tenant_id=tenant.id, user_id=tenant.user_id, family_id=uuid.uuid4(),
+                token_hash=uuid.uuid4().hex * 2, expires_at=datetime.now(UTC) + timedelta(days=1),
             )
         )  # fmt: skip
         session.execute(
