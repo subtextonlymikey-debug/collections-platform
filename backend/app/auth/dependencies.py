@@ -7,6 +7,7 @@ marker, and a test walks all routes and fails if a route has none (default deny)
 
 from __future__ import annotations
 
+import ipaddress
 from collections.abc import Callable
 
 from fastapi import Depends, Request
@@ -33,9 +34,18 @@ def get_auth_service(request: Request) -> AuthService:
     return request.app.state.auth
 
 
+def _valid_ip(host: str | None) -> str | None:
+    """audit_log.ip is a PostgreSQL inet column: anything that is not an IP address (for example
+    the test client's "testclient", or a unix socket) must be stored as NULL, never rejected."""
+    try:
+        return str(ipaddress.ip_address(host)) if host else None
+    except ValueError:
+        return None
+
+
 def client_info(request: Request) -> ClientInfo:
     return ClientInfo(
-        ip=request.client.host if request.client else None,
+        ip=_valid_ip(request.client.host if request.client else None),
         user_agent=request.headers.get("user-agent"),
     )
 

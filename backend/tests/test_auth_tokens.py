@@ -48,7 +48,8 @@ def forge(payload_overrides=None, *, key=None, algorithm="HS256", headers=None, 
     for name in drop:
         payload.pop(name)
     key = key or derive_key(SECRET, "jwt-signing-v1")
-    return jwt.encode(payload, key, algorithm=algorithm, headers=headers or {"kid": "v1"})
+    headers = {"kid": "v1"} if headers is None else headers  # {} means "no kid at all"
+    return jwt.encode(payload, key, algorithm=algorithm, headers=headers)
 
 
 def test_round_trip(tokens):

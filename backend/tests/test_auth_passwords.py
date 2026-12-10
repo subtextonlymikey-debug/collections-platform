@@ -90,7 +90,7 @@ def test_configurable_minimum_length():
 
 
 def test_error_messages_never_contain_the_password():
-    secret = "short-secret"
+    secret = "tiny-secret"  # 11 characters: below the 12 minimum, so it must be rejected
     with pytest.raises(PasswordPolicyError) as exc:
         validate_password(secret)
     assert secret not in str(exc.value)
