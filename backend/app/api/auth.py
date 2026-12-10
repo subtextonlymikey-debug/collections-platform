@@ -32,7 +32,7 @@ class LoginRequest(BaseModel):
 
 
 class RefreshRequest(BaseModel):
-    refresh_token: str | None = Field(default=None, max_length=200)
+    refresh_token: str | None = None  # bad tokens must give 401, not 422
 
 
 class ChangePasswordRequest(BaseModel):

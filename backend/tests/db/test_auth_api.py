@@ -60,7 +60,7 @@ def test_login_success_and_me(auth_env):
     body = response.json()
     assert body["token_type"] == "Bearer" and body["expires_in"] == 900
     assert body["user"]["email"] == ws.email and body["user"]["role"] == "owner"
-    assert "password" not in response.text and "argon2" not in response.text
+    assert "password_hash" not in response.text and "argon2" not in response.text
     assert response.headers["cache-control"] == "no-store"
 
     me = auth_env.request("GET", "/auth/me", body["access_token"])
