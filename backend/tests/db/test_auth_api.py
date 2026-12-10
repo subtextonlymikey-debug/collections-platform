@@ -652,7 +652,7 @@ def test_scope_enforcement(auth_env):
 def test_key_bound_to_a_data_source(auth_env):
     ws = auth_env.workspace()
     owner = auth_env.token(ws)
-    with tenant_session(ws.tenant_id, auth_env.service.engine) as session:
+    with tenant_session(ws.tenant_id, engine=auth_env.service.engine) as session:
         source = DataSource(tenant_id=ws.tenant_id, kind="tally", name="Tally")
         session.add(source)
         session.flush()
@@ -672,7 +672,7 @@ def test_key_bound_to_a_data_source(auth_env):
 
 def test_a_key_cannot_use_a_data_source_of_another_tenant(auth_env):
     a, b = auth_env.workspace(), auth_env.workspace()
-    with tenant_session(b.tenant_id, auth_env.service.engine) as session:
+    with tenant_session(b.tenant_id, engine=auth_env.service.engine) as session:
         foreign = DataSource(tenant_id=b.tenant_id, kind="csv", name="B's source")
         session.add(foreign)
         session.flush()

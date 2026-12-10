@@ -157,6 +157,7 @@ def test_update_by_primary_key_of_another_tenants_row_changes_nothing(
 
 def test_delete_without_where_cannot_touch_another_tenant(migrated_db, tenant_a, tenant_b):
     with tenant_session(tenant_a.id, engine=migrated_db.app_engine) as session:
+        session.execute(delete(RefreshToken))  # a user cannot be deleted while a token points at it
         assert session.execute(delete(User)).rowcount == 1  # only A's user
     assert count(migrated_db, tenant_a, "users") == 0
     assert count(migrated_db, tenant_b, "users") == 1

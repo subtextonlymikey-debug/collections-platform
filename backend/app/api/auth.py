@@ -144,7 +144,7 @@ def me(
     principal: UserPrincipal = Depends(current_user),
     service: AuthService = Depends(get_auth_service),
 ) -> dict[str, Any]:
-    with tenant_session(principal.tenant_id, service.engine) as session:
+    with tenant_session(principal.tenant_id, engine=service.engine) as session:
         tenant = session.scalar(select(Tenant).where(Tenant.id == principal.tenant_id))
         workspace = {"id": tenant.id, "name": tenant.name, "slug": tenant.slug} if tenant else None
     return {

@@ -50,6 +50,10 @@ def valid_row(table: str, t) -> dict:
         "sync_runs": {"tenant_id": t.id, "data_source_id": t.source_id},
         "webhook_events": {"source": "razorpay", "event_id": token, "payload": {"a": 1}},
         "audit_log": {"tenant_id": t.id, "action": "x", "entity": "y"},
+        "refresh_tokens": {
+            "tenant_id": t.id, "user_id": t.user_id, "family_id": uuid.uuid4(),
+            "token_hash": uuid.uuid4().hex * 2, "expires_at": datetime(2030, 1, 1, tzinfo=UTC),
+        },
     }  # fmt: skip
     return rows[table]
 
@@ -108,6 +112,7 @@ BAD_ROWS = [
      {"started_at": datetime(2026, 1, 2, tzinfo=UTC),
       "finished_at": datetime(2026, 1, 1, tzinfo=UTC)}),
     ("webhook_events", "ck_webhook_events_source_valid", {"source": "sms"}),
+    ("refresh_tokens", "ck_refresh_tokens_token_hash_is_sha256_hex", {"token_hash": "abc"}),
 ]  # fmt: skip
 
 
@@ -124,7 +129,7 @@ def test_check_constraint_rejects_bad_data(migrated_db, tenant_a, table, constra
 
 VALID_TABLES = [
     "tenants", "users", "data_sources", "parties", "invoices",
-    "payments", "credit_notes", "sync_runs", "webhook_events",
+    "payments", "credit_notes", "sync_runs", "webhook_events", "refresh_tokens",
 ]  # fmt: skip
 
 

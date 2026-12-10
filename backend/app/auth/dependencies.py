@@ -61,7 +61,7 @@ def _authenticate_user(request: Request, *, allow_password_change: bool) -> User
             raise InvalidToken() from None
         # Re-check the database on every request, inside the tenant named by the token: a
         # disabled user, a changed role or a revoked session takes effect immediately.
-        with tenant_session(claims.tenant_id, service.engine) as session:
+        with tenant_session(claims.tenant_id, engine=service.engine) as session:
             user = session.scalar(select(User).where(User.id == claims.user_id))
             state = session.execute(
                 select(USERS.c.token_version, USERS.c.must_change_password).where(

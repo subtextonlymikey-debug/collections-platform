@@ -252,7 +252,7 @@ class AuthService:
             reason = (
                 "locked" if locked else "wrong_password" if not password_ok else "account_disabled"
             )
-            with tenant_session(row["tenant_id"], self.engine) as session:
+            with tenant_session(row["tenant_id"], engine=self.engine) as session:
                 if not locked and not password_ok:
                     self._register_failure(session, row["user_id"])
                 record_event(
@@ -267,7 +267,7 @@ class AuthService:
                 )
             raise InvalidCredentials()
 
-        with tenant_session(row["tenant_id"], self.engine) as session:
+        with tenant_session(row["tenant_id"], engine=self.engine) as session:
             user = session.get(User, row["user_id"])
             if user is None:  # deleted between lookup and now
                 raise InvalidCredentials()
@@ -314,7 +314,7 @@ class AuthService:
         if tenant_id is None:
             raise InvalidRefreshToken()
         result: SessionTokens | None = None
-        with tenant_session(tenant_id, self.engine) as session:
+        with tenant_session(tenant_id, engine=self.engine) as session:
             row = session.execute(
                 select(RefreshToken)
                 .where(RefreshToken.token_hash == hash_refresh_token(raw_token))
@@ -360,7 +360,7 @@ class AuthService:
 
     def logout(self, tenant_id: uuid.UUID, user_id: uuid.UUID, session_id: uuid.UUID,
                client: ClientInfo) -> None:
-        with tenant_session(tenant_id, self.engine) as session:
+        with tenant_session(tenant_id, engine=self.engine) as session:
             self._revoke_family(session, session_id)
             record_event(session, tenant_id=tenant_id, user_id=user_id, action="auth.logout",
                          entity="session", entity_id=session_id, client=client.clean())
@@ -377,14 +377,14 @@ class AuthService:
         )
 
     def logout_all(self, tenant_id: uuid.UUID, user_id: uuid.UUID, client: ClientInfo) -> None:
-        with tenant_session(tenant_id, self.engine) as session:
+        with tenant_session(tenant_id, engine=self.engine) as session:
             self.revoke_all_sessions(session, user_id)
             record_event(session, tenant_id=tenant_id, user_id=user_id,
                          action="auth.logout_all", entity="user", entity_id=user_id,
                          client=client.clean())
 
     def list_sessions(self, tenant_id: uuid.UUID, user_id: uuid.UUID) -> list[dict[str, Any]]:
-        with tenant_session(tenant_id, self.engine) as session:
+        with tenant_session(tenant_id, engine=self.engine) as session:
             rows = session.scalars(
                 select(RefreshToken)
                 .where(
@@ -421,7 +421,7 @@ class AuthService:
         client = client.clean()
         wrong = False
         result: SessionTokens | None = None
-        with tenant_session(tenant_id, self.engine) as session:
+        with tenant_session(tenant_id, engine=self.engine) as session:
             user = session.execute(
                 select(User).where(User.id == user_id).with_for_update()
             ).scalar_one_or_none()
@@ -474,7 +474,7 @@ class AuthService:
     # ----- user management --------------------------------------------------------------------
 
     def list_users(self, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
-        with tenant_session(tenant_id, self.engine) as session:
+        with tenant_session(tenant_id, engine=self.engine) as session:
             rows = session.execute(
                 select(User, USERS.c.must_change_password).order_by(User.created_at, User.email)
             ).all()
@@ -488,7 +488,7 @@ class AuthService:
             raise Forbidden("You cannot assign this role")
         self.check_new_password(temporary_password, email)
         try:
-            with tenant_session(actor_tenant, self.engine) as session:
+            with tenant_session(actor_tenant, engine=self.engine) as session:
                 user = User(
                     tenant_id=actor_tenant, name=name.strip(), email=email.strip(), role=role,
                     password_hash=self.passwords.hash(temporary_password),
@@ -515,7 +515,7 @@ class AuthService:
             raise ApiError("Nothing to change", code="nothing_to_change")
         if role is not None and (role not in ROLES or not can_assign_role(actor_role, role)):
             raise Forbidden("You cannot assign this role")
-        with tenant_session(actor_tenant, self.engine) as session:
+        with tenant_session(actor_tenant, engine=self.engine) as session:
             target = session.get(User, target_id)
             if target is None:
                 raise NotFound()
@@ -552,7 +552,7 @@ class AuthService:
         self, actor_tenant: uuid.UUID, actor_id: uuid.UUID, target_id: uuid.UUID,
         temporary_password: str, client: ClientInfo,
     ) -> dict[str, Any]:
-        with tenant_session(actor_tenant, self.engine) as session:
+        with tenant_session(actor_tenant, engine=self.engine) as session:
             target = session.get(User, target_id)
             if target is None:
                 raise NotFound()
@@ -579,7 +579,7 @@ class AuthService:
     # ----- API keys -----------------------------------------------------------------------------
 
     def list_api_keys(self, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
-        with tenant_session(tenant_id, self.engine) as session:
+        with tenant_session(tenant_id, engine=self.engine) as session:
             rows = session.execute(
                 select(ApiKey, API_KEYS.c.expires_at).order_by(ApiKey.created_at.desc())
             ).all()
@@ -600,7 +600,7 @@ class AuthService:
         for _ in range(5):  # the 8-character prefix is globally unique; retry on a collision
             full_key, prefix = generate_api_key()
             try:
-                with tenant_session(tenant_id, self.engine) as session:
+                with tenant_session(tenant_id, engine=self.engine) as session:
                     source = session.get(DataSource, data_source_id) if data_source_id else None
                     if data_source_id is not None and source is None:
                         raise NotFound("Data source not found")
@@ -629,7 +629,7 @@ class AuthService:
     def revoke_api_key(
         self, tenant_id: uuid.UUID, actor_id: uuid.UUID, key_id: uuid.UUID, client: ClientInfo
     ) -> None:
-        with tenant_session(tenant_id, self.engine) as session:
+        with tenant_session(tenant_id, engine=self.engine) as session:
             key = session.get(ApiKey, key_id)
             if key is None:
                 raise NotFound()
@@ -660,7 +660,7 @@ class AuthService:
             or row["tenant_status"] != "active"
         ):
             raise InvalidToken()
-        with tenant_session(row["tenant_id"], self.engine) as session:
+        with tenant_session(row["tenant_id"], engine=self.engine) as session:
             # At most one write per minute per key.
             session.execute(
                 text(
@@ -693,10 +693,10 @@ class AuthService:
             if not create_workspace_name:
                 raise NotFound("Workspace not found (use --create-workspace NAME to create it)")
             tenant_id = uuid.uuid4()
-            with tenant_session(tenant_id, self.engine) as session:
+            with tenant_session(tenant_id, engine=self.engine) as session:
                 session.add(Tenant(id=tenant_id, name=create_workspace_name, slug=workspace))
         try:
-            with tenant_session(tenant_id, self.engine) as session:
+            with tenant_session(tenant_id, engine=self.engine) as session:
                 user = User(
                     tenant_id=tenant_id, name=name, email=email.strip(), role="owner",
                     password_hash=self.passwords.hash(password),
