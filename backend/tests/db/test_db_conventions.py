@@ -20,6 +20,7 @@ def test_expected_tables_only():
     assert {t.name for t in TABLES} == {
         "tenants", "users", "data_sources", "api_keys", "parties", "invoices", "payments",
         "payment_allocations", "credit_notes", "sync_runs", "webhook_events", "audit_log",
+        "refresh_tokens",
     }  # fmt: skip
 
 

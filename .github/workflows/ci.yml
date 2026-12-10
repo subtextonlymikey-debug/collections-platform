@@ -221,7 +221,7 @@ jobs:
           psql_in_db() { docker compose -f docker-compose.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' -- "$@"; }
           psql_in_db -c '\dt'
           psql_in_db -c "select relname, relrowsecurity as rls, relforcerowsecurity as forced from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' order by relname"
-          test "$(psql_in_db -tAc "select count(*) from pg_tables where schemaname = 'public' and tablename <> 'alembic_version'")" = "12"
+          test "$(psql_in_db -tAc "select count(*) from pg_tables where schemaname = 'public' and tablename <> 'alembic_version'")" = "13"
       - name: Smoke test through the reverse proxy
         run: |
           curl --fail --silent --show-error http://localhost/api/health

@@ -7,13 +7,14 @@ the database (row level security), not from remembering to filter.
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 
+from app.auth.models import RefreshToken
 from app.db import system_session, tenant_session
 from app.models import (
     ApiKey,
@@ -35,8 +36,10 @@ FINANCIAL_TABLES = ["parties", "invoices", "payments", "payment_allocations", "c
 
 
 def _add_rows_missing_from_the_base_tenant(database, tenant) -> None:
-    """The shared tenant fixture has no API key, credit note or payment allocation. These tests
-    need one row in every table: a table with no rows would pass them for the wrong reason."""
+    """Rows the shared tenant fixture lacks: API key, credit note, refresh token, allocation.
+
+    These tests need one row in every table: an empty table would pass them for the wrong reason.
+    """
     with tenant_session(tenant.id, engine=database.app_engine) as session:
         session.execute(
             insert(ApiKey).values(
@@ -48,6 +51,12 @@ def _add_rows_missing_from_the_base_tenant(database, tenant) -> None:
             insert(CreditNote).values(
                 tenant_id=tenant.id, party_id=tenant.party_id, data_source_id=tenant.source_id,
                 number="CN-1", amount=Decimal("5.00"), issued_on=date(2026, 1, 1),
+            )
+        )  # fmt: skip
+        session.execute(
+            insert(RefreshToken).values(
+                tenant_id=tenant.id, user_id=tenant.user_id, family_id=uuid.uuid4(),
+                token_hash=uuid.uuid4().hex * 2, expires_at=datetime.now(UTC) + timedelta(days=1),
             )
         )  # fmt: skip
         session.execute(
@@ -148,6 +157,7 @@ def test_update_by_primary_key_of_another_tenants_row_changes_nothing(
 
 def test_delete_without_where_cannot_touch_another_tenant(migrated_db, tenant_a, tenant_b):
     with tenant_session(tenant_a.id, engine=migrated_db.app_engine) as session:
+        session.execute(delete(RefreshToken))  # a user cannot be deleted while a token points at it
         assert session.execute(delete(User)).rowcount == 1  # only A's user
     assert count(migrated_db, tenant_a, "users") == 0
     assert count(migrated_db, tenant_b, "users") == 1
