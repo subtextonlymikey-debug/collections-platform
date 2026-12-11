@@ -16,11 +16,11 @@ TENANT_TABLES = [t for t in TABLES if "tenant_id" in t.c]
 
 
 def test_expected_tables_only():
-    """P2 creates exactly these. Messaging, reminders, payment links come with P10/P18/P19/P21."""
+    """P2, P3 and P4 create exactly these (messaging, reminders, payment links: later tasks)."""
     assert {t.name for t in TABLES} == {
         "tenants", "users", "data_sources", "api_keys", "parties", "invoices", "payments",
         "payment_allocations", "credit_notes", "sync_runs", "webhook_events", "audit_log",
-        "refresh_tokens",
+        "refresh_tokens", "tenant_profile", "tenant_settings", "tenant_holidays",
     }  # fmt: skip
 
 

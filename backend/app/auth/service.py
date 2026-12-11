@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select, text, update
+from sqlalchemy import insert, select, text, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -43,7 +43,15 @@ from app.auth.tokens import (
 )
 from app.config import Settings
 from app.db import get_engine, tenant_session
-from app.models import ApiKey, AuditLog, DataSource, Tenant, User
+from app.models import (
+    ApiKey,
+    AuditLog,
+    DataSource,
+    Tenant,
+    TenantProfile,
+    TenantSettings,
+    User,
+)
 from app.request_context import get_request_id
 
 logger = logging.getLogger("app.auth.events")
@@ -695,6 +703,15 @@ class AuthService:
             tenant_id = uuid.uuid4()
             with tenant_session(tenant_id, engine=self.engine) as session:
                 session.add(Tenant(id=tenant_id, name=create_workspace_name, slug=workspace))
+                session.flush()
+                # every tenant has a company profile and settings (defaults) from the start
+                session.execute(
+                    insert(TenantProfile).values(
+                        tenant_id=tenant_id, legal_name=create_workspace_name,
+                        display_name=create_workspace_name,
+                    )
+                )  # fmt: skip
+                session.execute(insert(TenantSettings).values(tenant_id=tenant_id))
         try:
             with tenant_session(tenant_id, engine=self.engine) as session:
                 user = User(

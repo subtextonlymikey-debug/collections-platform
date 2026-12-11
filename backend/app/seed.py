@@ -22,7 +22,17 @@ from sqlalchemy.engine import Engine
 
 from app.config import get_settings
 from app.db import get_engine, system_session, tenant_session
-from app.models import DataSource, Invoice, Party, Payment, PaymentAllocation, Tenant, User
+from app.models import (
+    DataSource,
+    Invoice,
+    Party,
+    Payment,
+    PaymentAllocation,
+    Tenant,
+    TenantProfile,
+    TenantSettings,
+    User,
+)
 
 _NAMESPACE = uuid.UUID("5eed5eed-0000-4000-8000-00000d0c5eed")
 _CENT = Decimal("0.01")
@@ -67,6 +77,14 @@ def _seed_tenant(
     manual_id = _id(tenant["slug"], "data_source", "manual")
 
     with tenant_session(tenant_id, engine=engine) as session:
+        session.execute(  # every tenant has a profile and settings (P4)
+            insert(TenantProfile)
+            .values(tenant_id=tenant_id, legal_name=tenant["name"], display_name=tenant["name"])
+            .on_conflict_do_nothing()
+        )
+        session.execute(
+            insert(TenantSettings).values(tenant_id=tenant_id).on_conflict_do_nothing()
+        )
         session.execute(
             insert(DataSource)
             .values(
