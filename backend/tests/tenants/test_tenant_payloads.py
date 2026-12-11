@@ -8,9 +8,9 @@ import pytest
 
 from app.tenants.payloads import (
     format_etag,
+    parse_at_utc,
     parse_company,
     parse_holidays,
-    parse_at_utc,
     parse_if_match,
     parse_settings,
 )
@@ -222,7 +222,7 @@ def test_if_match_malformed_is_refused(header):
     rejects(parse_if_match, header)
 
 
-# --- ?at= for the contact-window check --------------------------------------------------------------
+# --- ?at= for the contact-window check ------------------------------------------------------------
 
 
 @pytest.mark.parametrize(

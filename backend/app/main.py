@@ -12,11 +12,11 @@ from app.api import agent, api_keys, auth, debug, health, tenants, users
 from app.auth.errors import register_error_handlers
 from app.auth.factory import build_auth_service
 from app.auth.middleware import NoStoreMiddleware
-from app.tenants.errors import register_tenant_error_handlers
 from app.config import ConfigError, Settings, get_settings, warn_missing_integrations
 from app.logging_config import configure_logging
 from app.middleware import RequestContextMiddleware
 from app.sentry_setup import init_sentry
+from app.tenants.errors import register_tenant_error_handlers
 
 logger = logging.getLogger(__name__)
 

@@ -149,7 +149,7 @@ def test_company_view_never_contains_the_logo_bytes(migrated_db, tenant_a):
     assert view["has_logo"] is True
     assert view["logo_content_type"] == "image/png"
     assert "logo" not in view
-    assert not any(isinstance(value, (bytes, bytearray)) for value in view.values())
+    assert not any(isinstance(value, bytes | bytearray) for value in view.values())
 
 
 # --- logo ---
@@ -184,7 +184,7 @@ def test_logo_changes_never_carry_the_bytes(migrated_db, tenant_a):
                  expected_version=version, user_id=None)  # fmt: skip
 
     def has_bytes(value):
-        if isinstance(value, (bytes, bytearray)):
+        if isinstance(value, bytes | bytearray):
             return True
         if isinstance(value, dict):
             return any(has_bytes(v) for v in value.values())

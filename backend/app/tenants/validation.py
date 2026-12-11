@@ -264,7 +264,7 @@ def validate_contact_window(start: time, end: time) -> tuple[time, time]:
 
 def validate_contact_days(values: object) -> tuple[int, ...]:
     """ISO weekdays (Monday=1 ... Sunday=7). At least one, so contact is never impossible."""
-    if isinstance(values, (str, bytes)) or not isinstance(values, Iterable):
+    if isinstance(values, str | bytes) or not isinstance(values, Iterable):
         raise _fail("contact_days", "must be a list of weekday numbers 1 to 7")
     days = set()
     for item in values:
@@ -332,7 +332,7 @@ def sniff_logo_type(data: bytes) -> str | None:
 def validate_logo(data: object, declared_type: str | None) -> str:
     """Returns the content type to store. PNG or JPEG only, 1 byte to 256 KB, and the declared
     type must agree with the real signature. SVG and everything else is rejected."""
-    if not isinstance(data, (bytes, bytearray)) or len(data) == 0:
+    if not isinstance(data, bytes | bytearray) or len(data) == 0:
         raise _fail("logo", "is empty")
     if len(data) > limits.MAX_LOGO_BYTES:
         raise _fail("logo", f"must be at most {limits.MAX_LOGO_BYTES // 1024} KB")
