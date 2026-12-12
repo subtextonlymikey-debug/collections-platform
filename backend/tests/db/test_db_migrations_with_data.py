@@ -40,7 +40,7 @@ def test_upgrade_over_existing_data_adds_indexes_and_tenant_rls_without_losing_r
     database = make_database(migrate=False)
     config = database.alembic_config()
     command.upgrade(config, "0006_rls_roles")
-    seed.seed(database.app_engine)
+    seed.seed(database.app_engine, with_tenant_config=False)
     before = row_counts(database)
     fingerprint = money_fingerprint(database)
     assert before["invoices"] > 500  # two tenants of ~296 invoices: real data is present

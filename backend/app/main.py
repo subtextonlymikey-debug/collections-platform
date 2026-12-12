@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy.engine import Engine
 
-from app.api import agent, api_keys, auth, debug, health, users
+from app.api import agent, api_keys, auth, debug, health, tenants, users
 from app.auth.errors import register_error_handlers
 from app.auth.factory import build_auth_service
 from app.auth.middleware import NoStoreMiddleware
@@ -16,6 +16,7 @@ from app.config import ConfigError, Settings, get_settings, warn_missing_integra
 from app.logging_config import configure_logging
 from app.middleware import RequestContextMiddleware
 from app.sentry_setup import init_sentry
+from app.tenants.errors import register_tenant_error_handlers
 
 logger = logging.getLogger(__name__)
 
@@ -47,10 +48,13 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app.state.settings = settings
     app.state.auth = build_auth_service(settings, engine)
     register_error_handlers(app)
+    register_tenant_error_handlers(app)
     app.add_middleware(NoStoreMiddleware)
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.router)
-    for router in (auth.router, users.router, api_keys.router, agent.router):
+    for router in (
+        auth.router, users.router, api_keys.router, agent.router, tenants.router
+    ):
         app.include_router(router)
     if settings.is_local:
         app.include_router(debug.router)

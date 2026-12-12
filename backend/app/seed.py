@@ -22,7 +22,17 @@ from sqlalchemy.engine import Engine
 
 from app.config import get_settings
 from app.db import get_engine, system_session, tenant_session
-from app.models import DataSource, Invoice, Party, Payment, PaymentAllocation, Tenant, User
+from app.models import (
+    DataSource,
+    Invoice,
+    Party,
+    Payment,
+    PaymentAllocation,
+    Tenant,
+    TenantProfile,
+    TenantSettings,
+    User,
+)
 
 _NAMESPACE = uuid.UUID("5eed5eed-0000-4000-8000-00000d0c5eed")
 _CENT = Decimal("0.01")
@@ -60,13 +70,23 @@ def _aging_bucket(party_index: int, k: int) -> tuple[str, int]:
 
 
 def _seed_tenant(
-    tenant: dict, tenant_number: int, today: date, now: datetime, engine: Engine | None = None
+    tenant: dict, tenant_number: int, today: date, now: datetime, engine: Engine | None = None,
+    with_tenant_config: bool = True,
 ) -> None:
     tenant_id = _id("tenant", tenant["slug"])
     tally_id = _id(tenant["slug"], "data_source", "tally")
     manual_id = _id(tenant["slug"], "data_source", "manual")
 
     with tenant_session(tenant_id, engine=engine) as session:
+        if with_tenant_config:  # these tables exist only from migration 0009
+            session.execute(  # every tenant has a profile and settings (P4)
+                insert(TenantProfile)
+                .values(tenant_id=tenant_id, legal_name=tenant["name"], display_name=tenant["name"])
+                .on_conflict_do_nothing()
+            )
+            session.execute(
+                insert(TenantSettings).values(tenant_id=tenant_id).on_conflict_do_nothing()
+            )
         session.execute(
             insert(DataSource)
             .values(
@@ -203,7 +223,7 @@ def _seed_tenant(
                 )
 
 
-def seed(engine: Engine | None = None) -> None:
+def seed(engine: Engine | None = None, *, with_tenant_config: bool = True) -> None:
     """Create the demo data (idempotent)."""
     now = datetime.now(UTC)
     today = now.date()
@@ -219,7 +239,7 @@ def seed(engine: Engine | None = None) -> None:
             .on_conflict_do_nothing()
         )
     for number, tenant in enumerate(TENANTS):
-        _seed_tenant(tenant, number, today, now, engine)
+        _seed_tenant(tenant, number, today, now, engine, with_tenant_config)
 
 
 def _count(session, model, *conditions) -> int:
