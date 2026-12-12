@@ -150,7 +150,7 @@ def upgrade() -> None:
             name=op.f("ck_tenant_profile_logo_size"),
         ),
         sa.CheckConstraint(
-            r"(logo IS NULL AND logo_content_type IS NULL) OR (logo IS NOT NULL AND ((logo_content_type = 'image/png' AND substring(logo FROM 1 FOR 8) = '\x89504e470d0a1a0a'::bytea AND substring(logo FROM 13 FOR 4) = '\x49484452'::bytea) OR (logo_content_type = 'image/jpeg' AND substring(logo FROM 1 FOR 3) = '\xffd8ff'::bytea)))",
+            r"(logo IS NULL AND logo_content_type IS NULL) OR (logo IS NOT NULL AND logo_content_type IS NOT NULL AND ((logo_content_type = 'image/png' AND substring(logo FROM 1 FOR 8) = '\x89504e470d0a1a0a'::bytea AND substring(logo FROM 13 FOR 4) = '\x49484452'::bytea) OR (logo_content_type = 'image/jpeg' AND substring(logo FROM 1 FOR 3) = '\xffd8ff'::bytea)))",
             name=op.f("ck_tenant_profile_logo_matches_type"),
         ),
         sa.CheckConstraint(

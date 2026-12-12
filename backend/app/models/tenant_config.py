@@ -136,10 +136,11 @@ class TenantProfile(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, Base):
         CheckConstraint(
             (
                 r"(logo IS NULL AND logo_content_type IS NULL) OR (logo IS NOT NULL AND "
-                r"((logo_content_type = 'image/png' AND substring(logo FROM 1 FOR 8) = "
-                r"'\x89504e470d0a1a0a'::bytea AND substring(logo FROM 13 FOR 4) = "
-                r"'\x49484452'::bytea) OR (logo_content_type = 'image/jpeg' AND "
-                r"substring(logo FROM 1 FOR 3) = '\xffd8ff'::bytea)))"
+                r"logo_content_type IS NOT NULL AND ((logo_content_type = 'image/png' "
+                r"AND substring(logo FROM 1 FOR 8) = '\x89504e470d0a1a0a'::bytea AND "
+                r"substring(logo FROM 13 FOR 4) = '\x49484452'::bytea) OR "
+                r"(logo_content_type = 'image/jpeg' AND substring(logo FROM 1 FOR 3) = "
+                r"'\xffd8ff'::bytea)))"
             ),
             name="logo_matches_type",
         ),

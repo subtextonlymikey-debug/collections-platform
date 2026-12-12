@@ -13,7 +13,7 @@ from tests.db.test_auth_safety import logs  # noqa: F401  (pytest fixture)
 
 pytestmark = pytest.mark.db
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR" + b"\x00" * 64
 JPEG = b"\xff\xd8\xff" + b"\x00" * 64
 FULL = {
     "legal_name": "Acme Traders Private Limited", "display_name": "Acme Traders",
