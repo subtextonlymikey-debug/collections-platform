@@ -85,4 +85,15 @@ def _build() -> FastAPI:
         raise SystemExit(1) from None
 
 
-app = _build()
+_app: FastAPI | None = None
+
+
+def __getattr__(name: str) -> FastAPI:
+    # `app.main:app` (uvicorn) is built on first use, so merely importing this module
+    # never reads settings. A bad configuration still stops the server at startup.
+    global _app
+    if name != "app":
+        raise AttributeError(name)
+    if _app is None:
+        _app = _build()
+    return _app
