@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.engine import Engine
 
 from app.db import tenant_session
@@ -28,8 +28,11 @@ def create_audit_router(
 
     @router.get("/audit")
     def read_audit(
-        request: Request, identity: Identity = Depends(identity_dependency)
+        request: Request,
+        response: Response,
+        identity: Identity = Depends(identity_dependency),
     ) -> dict[str, Any]:
+        response.headers["Cache-Control"] = "no-store"  # an audit trail is never cached
         try:
             query = parse_audit_query(request.query_params.multi_items())
         except AuditQueryError as error:

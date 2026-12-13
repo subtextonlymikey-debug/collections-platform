@@ -67,7 +67,9 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     ):
         app.include_router(router)
     app.include_router(
-        create_audit_router(require("audit:read"), lambda request: request.app.state.auth.engine)
+        create_audit_router(
+            require("audit:read"), engine_for=lambda request: request.app.state.auth.engine
+        )
     )
     if settings.is_local:
         app.include_router(debug.router)
