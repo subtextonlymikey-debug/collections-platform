@@ -23,8 +23,9 @@ def health(request: Request) -> dict[str, str]:
 
 
 @router.get("/health/ready")
-def ready() -> dict[str, str]:
-    """Readiness: dependencies (PostgreSQL) are reachable."""
+def ready(request: Request) -> dict[str, object]:
+    """Readiness: dependencies (PostgreSQL) are reachable. When the startup tenant isolation
+    check ran, its result is included (booleans and counts only, never table or role names)."""
     try:
         check_database()
     except Exception:
@@ -32,4 +33,8 @@ def ready() -> dict[str, str]:
         raise HTTPException(
             status_code=503, detail={"status": "unavailable", "database": "down"}
         ) from None
-    return {"status": "ok", "database": "ok"}
+    body: dict[str, object] = {"status": "ok", "database": "ok"}
+    report = getattr(request.app.state, "isolation_report", None)
+    if report is not None:
+        body["tenant_isolation"] = report.public()
+    return body

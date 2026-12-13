@@ -45,7 +45,6 @@ from app.config import Settings
 from app.db import get_engine, tenant_session
 from app.models import (
     ApiKey,
-    AuditLog,
     DataSource,
     Tenant,
     TenantProfile,
@@ -53,6 +52,7 @@ from app.models import (
     User,
 )
 from app.request_context import get_request_id
+from app.security.audit import add_audit_event
 
 logger = logging.getLogger("app.auth.events")
 
@@ -122,19 +122,11 @@ def record_event(
     """Write a security event to audit_log and to the structured log (request id included).
     ``before``/``after`` must never contain passwords, tokens, keys or hashes."""
     client = client or ClientInfo()
-    session.add(
-        AuditLog(
-            tenant_id=tenant_id,
-            user_id=user_id,
-            action=action,
-            entity=entity,
-            entity_id=entity_id,
-            before=before,
-            after=after,
-            ip=client.ip,
-            request_id=get_request_id(),
-        )
-    )
+    add_audit_event(
+        session, tenant_id=tenant_id, user_id=user_id, action=action, entity=entity,
+        entity_id=entity_id, before=before, after=after, ip=client.ip,
+        user_agent=client.user_agent, request_id=get_request_id(),
+    )  # fmt: skip
     logger.info(
         action,
         extra={

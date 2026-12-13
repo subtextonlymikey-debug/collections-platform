@@ -1,0 +1,15 @@
+41cc8c1 P4: tenant and company settings (#6)
+add3214 Merge pull request #5 from subtextonlymikey-debug/feature/p3-auth
+32bf345 ci: expect 13 tables (P3 adds refresh_tokens)
+9ce9c80 fix(p3): refresh token length is a 401, not a 422; test checks hash leak
+aeff1bb fix(p3): inet-safe client ip, two test bugs
+be5df96 fix(p3): tenant_session keyword engine, P2 test alignment
+d7172af fix(p3): align with P2 schema conventions and tests
+0883e34 fix(p3): use P2's UUIDPrimaryKeyMixin; lint
+bea7224 fix(lint): set comprehension
+40840bb fix(lint): import order, docstring, test lint rules
+a0c648a fix(lint): allow require()/require_scope() in Depends defaults
+b044068 feat(p3): authentication and roles
+5667453 Merge pull request #4 from subtextonlymikey-debug/feature/p2-database
+218446b fix(tests): migrations do not depend on process environment
+547afd4 fix: seed engine, generated lower-name column

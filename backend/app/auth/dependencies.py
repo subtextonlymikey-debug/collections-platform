@@ -26,6 +26,9 @@ from app.auth.service import AuthService, ClientInfo
 from app.auth.tokens import TokenError
 from app.db import tenant_session
 from app.models import Tenant, User
+from app.security.context import clean_user_agent
+from app.security.dependencies import client_ip_of, enforce_limit
+from app.security.ratelimit import SCOPE_API_KEY, SCOPE_USER
 
 API_KEY_MARKER = "cpk_"
 
@@ -44,9 +47,11 @@ def _valid_ip(host: str | None) -> str | None:
 
 
 def client_info(request: Request) -> ClientInfo:
+    # Behind Caddy the TCP peer is always the proxy: the address comes from the trusted hop of
+    # X-Forwarded-For (a forged prefix is ignored), never from the raw peer.
     return ClientInfo(
-        ip=_valid_ip(request.client.host if request.client else None),
-        user_agent=request.headers.get("user-agent"),
+        ip=_valid_ip(client_ip_of(request)),
+        user_agent=clean_user_agent(request.headers.get("user-agent")),
     )
 
 
@@ -69,6 +74,12 @@ def _authenticate_user(request: Request, *, allow_password_change: bool) -> User
             claims = service.tokens.decode_access_token(token)
         except TokenError:
             raise InvalidToken() from None
+        # The signature is valid, so the user id can be trusted: count the request BEFORE the
+        # database work below (a flood is refused cheaply). Counted once per request.
+        enforce_limit(
+            request, SCOPE_USER, str(claims.user_id),
+            request.app.state.settings.rate_limit_user_per_minute,
+        )  # fmt: skip
         # Re-check the database on every request, inside the tenant named by the token: a
         # disabled user, a changed role or a revoked session takes effect immediately.
         with tenant_session(claims.tenant_id, engine=service.engine) as session:
@@ -151,6 +162,10 @@ def require_scope(scope: str) -> Callable[..., ApiKeyPrincipal]:
         if not token.startswith(API_KEY_MARKER):
             raise InvalidToken()  # a user token is never an API key
         principal = get_auth_service(request).authenticate_api_key(token)
+        enforce_limit(
+            request, SCOPE_API_KEY, str(principal.key_id),
+            request.app.state.settings.rate_limit_api_key_per_minute,
+        )  # fmt: skip
         if scope not in principal.scopes:
             raise Forbidden()
         return principal

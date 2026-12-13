@@ -17,12 +17,14 @@ from types import FrameType
 
 from app.config import ConfigError, get_settings
 from app.logging_config import configure_logging
+from app.security.ratelimit import PostgresCounterStore, RateLimiter, build_counter_engine
 from app.sentry_setup import init_sentry
 
 # Container-local, non-secret file used only by the health check.
 HEARTBEAT_FILE = Path("/tmp/worker-heartbeat")  # noqa: S108
 HEARTBEAT_INTERVAL_SECONDS = 10
 HEARTBEAT_MAX_AGE_SECONDS = 60
+RATE_LIMIT_CLEANUP_INTERVAL_SECONDS = 600
 
 logger = logging.getLogger("app.worker")
 
@@ -51,9 +53,19 @@ def run() -> int:
     signal.signal(signal.SIGTERM, request_stop)
     signal.signal(signal.SIGINT, request_stop)
 
+    limiter = RateLimiter(
+        PostgresCounterStore(build_counter_engine(settings.app_database_url, "worker")),
+        settings.secret_key.get_secret_value(),
+        time.time,
+    )
+    next_cleanup = 0.0
+
     logger.info("worker started")
     while not stopping:
         HEARTBEAT_FILE.touch()
+        if time.time() >= next_cleanup:
+            limiter.cleanup()  # failure is logged inside and retried at the next interval
+            next_cleanup = time.time() + RATE_LIMIT_CLEANUP_INTERVAL_SECONDS
         time.sleep(1)
         for _ in range(HEARTBEAT_INTERVAL_SECONDS - 1):
             if stopping:

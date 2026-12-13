@@ -15,6 +15,8 @@ from pydantic import Field, SecretStr, ValidationError, field_validator, model_v
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
+from app.security.cors import parse_origins
+
 Environment = Literal["local", "staging", "production"]
 
 # Values that are fine on a developer laptop but must never reach staging/production.
@@ -77,6 +79,22 @@ class Settings(BaseSettings):
     # --- Security ------------------------------------------------------------------
     secret_key: SecretStr
 
+    # --- Request protection (P5) ---------------------------------------------------
+    # Requests per minute per client. Login and refresh are counted per IP address, authenticated
+    # routes per user, API-key routes per key (fixed windows: see docs/security.md).
+    rate_limit_login_per_minute: int = Field(default=20, ge=1, le=100000)
+    rate_limit_user_per_minute: int = Field(default=300, ge=1, le=100000)
+    rate_limit_api_key_per_minute: int = Field(default=600, ge=1, le=100000)
+    # How many reverse proxies we trust to append the client address to X-Forwarded-For.
+    # 1 = Caddy in front of the api. 0 = no proxy: the header is ignored completely.
+    trusted_proxy_hops: int = Field(default=1, ge=0, le=5)
+    max_request_body_bytes: int = Field(default=1_048_576, ge=1024, le=64_000_000)
+    max_logo_request_bytes: int = Field(default=270_000, ge=1024, le=64_000_000)
+    max_json_depth: int = Field(default=20, ge=2, le=100)
+    max_json_list_length: int = Field(default=1000, ge=1, le=100000)
+    # Comma-separated exact origins (https://app.acme.in). Empty = CORS off. "*" is refused.
+    cors_allowed_origins: str = ""
+
     # --- Authentication (P3) ---
     access_token_ttl_minutes: int = Field(default=15, ge=1, le=60)
     refresh_token_ttl_days: int = Field(default=30, ge=1, le=90)
@@ -105,6 +123,16 @@ class Settings(BaseSettings):
     razorpay_key_id: str | None = None
     razorpay_key_secret: SecretStr | None = None
     razorpay_webhook_secret: SecretStr | None = None
+
+    @field_validator("cors_allowed_origins")
+    @classmethod
+    def _check_cors_origins(cls, value: str) -> str:
+        parse_origins(value)  # raises ValueError for "*", paths, wildcards, junk
+        return value
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return parse_origins(self.cors_allowed_origins)
 
     @field_validator("log_level", mode="before")
     @classmethod

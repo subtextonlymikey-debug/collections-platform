@@ -4,30 +4,31 @@ import uuid
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from app.auth.dependencies import client_info, get_auth_service, require
 from app.auth.principals import UserPrincipal
 from app.auth.service import AuthService, ClientInfo
+from app.security.strict import ExactModel
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 RoleName = Literal["owner", "accountant", "staff", "viewer"]
 
 
-class UserCreate(BaseModel):
+class UserCreate(ExactModel):
     name: str = Field(min_length=1, max_length=200)
     email: str = Field(min_length=3, max_length=254)
     role: RoleName
     temporary_password: str = Field(min_length=1, max_length=256)
 
 
-class UserUpdate(BaseModel):
+class UserUpdate(ExactModel):
     role: RoleName | None = None
     is_active: bool | None = None
 
 
-class PasswordReset(BaseModel):
+class PasswordReset(ExactModel):
     temporary_password: str = Field(min_length=1, max_length=256)
 
 

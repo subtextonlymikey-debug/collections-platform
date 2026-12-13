@@ -6,6 +6,7 @@ from app.models.base import Base
 from app.models.identity import ApiKey, DataSource, Tenant, User
 from app.models.ledger import CreditNote, Invoice, Party, Payment, PaymentAllocation
 from app.models.operations import AuditLog, SyncRun, WebhookEvent
+from app.models.security import RateLimitCounter
 from app.models.tenant_config import TenantHoliday, TenantProfile, TenantSettings
 
 __all__ = [
@@ -18,6 +19,7 @@ __all__ = [
     "Party",
     "Payment",
     "PaymentAllocation",
+    "RateLimitCounter",
     "SyncRun",
     "Tenant",
     "TenantHoliday",
