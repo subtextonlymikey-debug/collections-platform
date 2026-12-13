@@ -151,11 +151,16 @@ def test_file_bytes_under_any_key_are_reduced_to_a_size(migrated_db, tenant_a):
 
 
 def test_an_oversized_payload_is_replaced_by_a_marker():
-    huge = {"text": "x" * (MAX_PAYLOAD_BYTES + 10)}
+    huge = {str(n): "x" * 1000 for n in range(MAX_PAYLOAD_BYTES // 1000 + 10)}
     marker = prepare_payload(huge)
     assert marker["truncated"] is True
     assert marker["size"] > MAX_PAYLOAD_BYTES
     assert "x" * 100 not in json.dumps(marker)
+
+
+def test_one_huge_string_is_cut_not_stored_whole():
+    cut = prepare_payload({"text": "x" * (MAX_PAYLOAD_BYTES + 10)})
+    assert len(cut["text"]) < 2100 and cut["text"].endswith("[truncated]")
 
 
 def test_the_input_objects_are_not_modified(migrated_db, tenant_a):

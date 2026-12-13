@@ -34,7 +34,7 @@ def request_limits_from(settings: Settings) -> RequestLimits:
         max_body_bytes=settings.max_request_body_bytes,
         max_json_depth=settings.max_json_depth,
         max_json_list_length=settings.max_json_list_length,
-        uploads=(UploadRule("PUT", LOGO_PATH, LOGO_TYPES, settings.max_logo_request_bytes),),
+        uploads=(UploadRule("PUT", LOGO_PATH, None, settings.max_logo_request_bytes),),
     )
 
 

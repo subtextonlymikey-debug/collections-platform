@@ -37,7 +37,7 @@ class UploadRule:
 
     method: str
     path: str
-    content_types: frozenset[str]
+    content_types: frozenset[str] | None  # None: any type (the route checks the bytes)
     max_bytes: int
 
 
@@ -151,7 +151,7 @@ class RequestLimitsMiddleware:
 
         content_types = _header_values(scope, b"content-type")
         content_type = content_types[0].split(";")[0].strip().lower() if content_types else ""
-        if content_type not in allowed_types:
+        if allowed_types is not None and content_type not in allowed_types:
             await _send_error(
                 send, 415, "unsupported_media_type", "The content type is not supported here."
             )

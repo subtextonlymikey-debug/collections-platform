@@ -18,10 +18,12 @@ from app.security.identity import Identity
 
 def create_audit_router(
     identity_dependency: Callable[..., Identity],
-    engine_for: Callable[[Request], Engine | None] | Engine | None = None,
+    engine: Engine | None = None,
+    *,
+    engine_for: Callable[[Request], Engine | None] | None = None,
 ) -> APIRouter:
-    """``engine_for`` is the engine itself (tests), or a function of the request that returns it
-    (the app passes P3's, so tests that inject an engine into ``create_app`` work)."""
+    """``engine`` is used as is (tests); ``engine_for`` is a function of the request that returns
+    it (the app passes P3's, so an engine injected into ``create_app`` is the one used)."""
     router = APIRouter(tags=["audit"])
 
     @router.get("/audit")
@@ -33,8 +35,8 @@ def create_audit_router(
         except AuditQueryError as error:
             message = f"{error.field}: {error.message}"
             raise SecurityError(422, "validation_error", message) from None
-        engine = engine_for(request) if callable(engine_for) else engine_for
-        with tenant_session(identity.tenant_id, engine=engine) as session:
+        used = engine_for(request) if engine_for else engine
+        with tenant_session(identity.tenant_id, engine=used) as session:
             items, next_cursor = list_events(session, identity.tenant_id, query)
         return {"items": items, "next_cursor": next_cursor}
 
