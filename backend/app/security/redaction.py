@@ -83,7 +83,7 @@ def redact_value(value: Any, *, _depth: int = 0) -> Any:
     """A redacted COPY of ``value``; the input is never modified."""
     if _depth > MAX_DEPTH:
         return REDACTED
-    if isinstance(value, (bytes, bytearray, memoryview)):
+    if isinstance(value, bytes | bytearray | memoryview):
         return {"redacted": "binary", "size": len(value)}
     if isinstance(value, str):
         return redact_text(value)
@@ -92,7 +92,7 @@ def redact_value(value: Any, *, _depth: int = 0) -> Any:
             key: (REDACTED if _hides(key, item) else redact_value(item, _depth=_depth + 1))
             for key, item in value.items()
         }
-    if isinstance(value, (list, tuple, set, frozenset)):
+    if isinstance(value, list | tuple | set | frozenset):
         return [redact_value(item, _depth=_depth + 1) for item in value]
     return value
 

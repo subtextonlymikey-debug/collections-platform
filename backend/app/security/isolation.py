@@ -59,7 +59,7 @@ class IsolationReport:
         }
 
 
-def check_isolation(engine) -> IsolationReport:  # noqa: ANN001 - SQLAlchemy Engine
+def check_isolation(engine) -> IsolationReport:
     from sqlalchemy import text
 
     problems: list[str] = []

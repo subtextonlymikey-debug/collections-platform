@@ -39,7 +39,8 @@ def request_limits_from(settings: Settings) -> RequestLimits:
 
 
 def _security_error_handler(_: Request, error: Exception) -> JSONResponse:
-    assert isinstance(error, SecurityError)
+    if not isinstance(error, SecurityError):
+        raise error
     return JSONResponse(
         error_body(error.code, error.message),
         status_code=error.status,
@@ -50,7 +51,8 @@ def _security_error_handler(_: Request, error: Exception) -> JSONResponse:
 def _validation_error_handler(_: Request, error: Exception) -> JSONResponse:
     """422 with fixed text, exactly like P3: nothing the client sent (field names included) is
     echoed back, because details can carry submitted secrets."""
-    assert isinstance(error, RequestValidationError)
+    if not isinstance(error, RequestValidationError):
+        raise error
     body = error_body("validation_error", "Invalid request body or parameters")
     return JSONResponse(body, status_code=422)
 

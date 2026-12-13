@@ -23,7 +23,6 @@ import ipaddress
 import json
 import re
 import uuid
-from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select, tuple_
@@ -142,7 +141,7 @@ def event_view(row: AuditLog) -> dict[str, Any]:
     }
 
 
-def build_events_statement(tenant_id: uuid.UUID, query: AuditQuery):  # noqa: ANN201
+def build_events_statement(tenant_id: uuid.UUID, query: AuditQuery):
     """The SELECT behind GET /audit (separate so the query plan can be tested).
     The explicit tenant filter repeats what row level security already guarantees."""
     statement = select(AuditLog).where(AuditLog.tenant_id == tenant_id)

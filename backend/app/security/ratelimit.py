@@ -131,7 +131,7 @@ class PostgresCounterStore:
     )
     _PURGE = "DELETE FROM rate_limit_counters WHERE window_start < :older_than"
 
-    def __init__(self, engine) -> None:  # noqa: ANN001 - SQLAlchemy Engine
+    def __init__(self, engine) -> None:
         self._engine = engine
 
     def hit(self, bucket_key: str, window_start: int) -> int:
@@ -149,7 +149,7 @@ class PostgresCounterStore:
             return connection.execute(text(self._PURGE), {"older_than": older_than}).rowcount
 
 
-def build_counter_engine(url: str, application_name: str):  # noqa: ANN201
+def build_counter_engine(url: str, application_name: str):
     """A small, separate pool: autocommit, short timeouts, so a slow counter database cannot
     hold up requests for long (a failure is handled by the fail-open / fail-closed policy)."""
     from sqlalchemy import create_engine
