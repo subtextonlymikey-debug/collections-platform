@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
@@ -16,6 +16,7 @@ from app.models import Base, Payment
 
 T = Base.metadata.tables
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
+PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + b"\x00" * 20
 
 
 def valid_row(table: str, t) -> dict:
@@ -53,6 +54,14 @@ def valid_row(table: str, t) -> dict:
         "refresh_tokens": {
             "tenant_id": t.id, "user_id": t.user_id, "family_id": uuid.uuid4(),
             "token_hash": uuid.uuid4().hex * 2, "expires_at": datetime(2030, 1, 1, tzinfo=UTC),
+        },
+        # P4. (profile and settings are one-row-per-tenant: CHECKs fire before the unique rule,
+        # so rejection tests can reuse a tenant that already has them.)
+        "tenant_profile": {"tenant_id": t.id, "legal_name": "L", "display_name": "D"},
+        "tenant_settings": {"tenant_id": t.id},
+        "tenant_holidays": {
+            "tenant_id": t.id, "name": "Holiday",
+            "holiday_date": date(2027, 1, 1) + timedelta(days=int(token, 16) % 3000),
         },
     }  # fmt: skip
     return rows[table]
@@ -113,6 +122,62 @@ BAD_ROWS = [
       "finished_at": datetime(2026, 1, 1, tzinfo=UTC)}),
     ("webhook_events", "ck_webhook_events_source_valid", {"source": "sms"}),
     ("refresh_tokens", "ck_refresh_tokens_token_hash_is_sha256_hex", {"token_hash": "abc"}),
+    # --- P4: tenant_profile ---
+    ("tenant_profile", "ck_tenant_profile_legal_name_valid", {"legal_name": ""}),
+    ("tenant_profile", "ck_tenant_profile_legal_name_valid", {"legal_name": " padded"}),
+    ("tenant_profile", "ck_tenant_profile_display_name_valid", {"display_name": "x" * 201}),
+    ("tenant_profile", "ck_tenant_profile_address_line1_valid", {"address_line1": "a\nb"}),
+    ("tenant_profile", "ck_tenant_profile_address_line2_valid", {"address_line2": "padded "}),
+    ("tenant_profile", "ck_tenant_profile_city_valid", {"city": "c" * 101}),
+    ("tenant_profile", "ck_tenant_profile_gstin_format", {"gstin": "27aapfu0939f1zv"}),
+    ("tenant_profile", "ck_tenant_profile_gstin_format", {"gstin": "00AAPFU0939F1ZV"}),
+    ("tenant_profile", "ck_tenant_profile_gstin_format", {"gstin": "27AAPFU0939F1AV"}),
+    ("tenant_profile", "ck_tenant_profile_pan_format", {"pan": "AAPFU0939"}),
+    ("tenant_profile", "ck_tenant_profile_state_code_valid", {"state_code": "39"}),
+    ("tenant_profile", "ck_tenant_profile_pincode_format", {"pincode": "011001"}),
+    ("tenant_profile", "ck_tenant_profile_contact_phone_format", {"contact_phone": "9876543210"}),
+    ("tenant_profile", "ck_tenant_profile_contact_email_valid", {"contact_email": "A@B.com"}),
+    ("tenant_profile", "ck_tenant_profile_contact_email_valid", {"contact_email": "no-at-sign"}),
+    ("tenant_profile", "ck_tenant_profile_brand_color_format", {"brand_color": "#abc123"}),
+    ("tenant_profile", "ck_tenant_profile_brand_color_format", {"brand_color": "#12345"}),
+    ("tenant_profile", "ck_tenant_profile_logo_size",
+     {"logo": PNG + b"\x00" * 262144, "logo_content_type": "image/png"}),
+    ("tenant_profile", "ck_tenant_profile_logo_matches_type",
+     {"logo": b"<svg/>", "logo_content_type": "image/png"}),
+    ("tenant_profile", "ck_tenant_profile_logo_matches_type",
+     {"logo": PNG, "logo_content_type": "image/jpeg"}),
+    ("tenant_profile", "ck_tenant_profile_logo_matches_type",
+     {"logo": PNG, "logo_content_type": None}),
+    ("tenant_profile", "ck_tenant_profile_logo_matches_type", {"logo_content_type": "image/png"}),
+    ("tenant_profile", "ck_tenant_profile_logo_matches_type",
+     {"logo": b"GIF89a" + b"\x00" * 20, "logo_content_type": "image/gif"}),
+    ("tenant_profile", "ck_tenant_profile_version_positive", {"version": 0}),
+    # --- P4: tenant_settings ---
+    ("tenant_settings", "ck_tenant_settings_timezone_format", {"timezone": "../etc/passwd"}),
+    ("tenant_settings", "ck_tenant_settings_timezone_format", {"timezone": "a" * 65}),
+    ("tenant_settings", "ck_tenant_settings_language_valid", {"default_language": "fr"}),
+    ("tenant_settings", "ck_tenant_settings_credit_days_range", {"default_credit_days": -1}),
+    ("tenant_settings", "ck_tenant_settings_credit_days_range", {"default_credit_days": 366}),
+    ("tenant_settings", "ck_tenant_settings_fy_start_month_range",
+     {"financial_year_start_month": 0}),
+    ("tenant_settings", "ck_tenant_settings_fy_start_month_range",
+     {"financial_year_start_month": 13}),
+    ("tenant_settings", "ck_tenant_settings_contact_days_not_empty", {"contact_days_mask": 0}),
+    ("tenant_settings", "ck_tenant_settings_contact_days_not_empty", {"contact_days_mask": 128}),
+    ("tenant_settings", "ck_tenant_settings_window_not_before_0800",
+     {"contact_window_start": time(7, 0), "contact_window_end": time(12, 0)}),
+    ("tenant_settings", "ck_tenant_settings_window_not_after_2100",
+     {"contact_window_start": time(12, 0), "contact_window_end": time(22, 0)}),
+    ("tenant_settings", "ck_tenant_settings_window_min_one_hour",
+     {"contact_window_start": time(9, 0), "contact_window_end": time(9, 30)}),
+    ("tenant_settings", "ck_tenant_settings_window_min_one_hour",   # overnight / empty windows
+     {"contact_window_start": time(19, 0), "contact_window_end": time(9, 0)}),
+    ("tenant_settings", "ck_tenant_settings_window_min_one_hour",
+     {"contact_window_start": time(9, 0), "contact_window_end": time(9, 0)}),
+    ("tenant_settings", "ck_tenant_settings_version_positive", {"version": 0}),
+    # --- P4: tenant_holidays ---
+    ("tenant_holidays", "ck_tenant_holidays_name_valid", {"name": ""}),
+    ("tenant_holidays", "ck_tenant_holidays_name_valid", {"name": " padded"}),
 ]  # fmt: skip
 
 
@@ -129,7 +194,7 @@ def test_check_constraint_rejects_bad_data(migrated_db, tenant_a, table, constra
 
 VALID_TABLES = [
     "tenants", "users", "data_sources", "parties", "invoices",
-    "payments", "credit_notes", "sync_runs", "webhook_events", "refresh_tokens",
+    "payments", "credit_notes", "sync_runs", "webhook_events", "refresh_tokens", "tenant_holidays",
 ]  # fmt: skip
 
 
@@ -148,7 +213,7 @@ def test_every_check_constraint_has_a_rejection_test():
     assert in_models == {constraint for _t, constraint, _o in BAD_ROWS}
 
 
-# --- unique rules ----------------------------------------------------------------------------
+# --- unique rules ---
 
 
 @pytest.mark.parametrize("table", ["parties", "invoices", "credit_notes"])
@@ -218,7 +283,7 @@ def test_api_key_prefix_is_globally_unique(migrated_db, tenant_a, tenant_b):
         insert_row(migrated_db, tenant_b, "api_keys", key_prefix="pfx_abc")
 
 
-# --- money ---------------------------------------------------------------------------------------
+# --- money ---
 
 
 def test_money_sums_stay_exact_in_the_database(migrated_db, tenant_a):

@@ -5,7 +5,9 @@ from __future__ import annotations
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-NO_STORE_PREFIXES = ("/auth", "/users", "/api-keys", "/agent")
+NO_STORE_PREFIXES = (
+    "/auth", "/users", "/api-keys", "/agent", "/tenant", "/company", "/settings", "/holidays",
+)  # fmt: skip
 
 
 class NoStoreMiddleware:

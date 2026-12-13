@@ -15,6 +15,8 @@ CUSTOM_FUNCTIONS = {
     "app_current_tenant",
     "enforce_allocation_total",
     "enforce_payment_covers_allocations",
+    "bump_version",
+    "enforce_holiday_limit",
 }
 
 

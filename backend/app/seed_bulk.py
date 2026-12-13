@@ -95,6 +95,15 @@ def seed_bulk(
     with tenant_session(tenant, engine=engine) as session:
         session.execute(text("SET LOCAL statement_timeout = '600s'"))
         session.execute(
+            text("INSERT INTO tenant_profile (tenant_id, legal_name, display_name) "
+                 "VALUES (:tenant, :name, :name) ON CONFLICT DO NOTHING"),
+            {"tenant": tenant, "name": f"Bulk {slug}"},
+        )
+        session.execute(
+            text("INSERT INTO tenant_settings (tenant_id) VALUES (:tenant) ON CONFLICT DO NOTHING"),
+            {"tenant": tenant},
+        )
+        session.execute(
             text("INSERT INTO data_sources (id, tenant_id, kind, name) "
                  "VALUES (:id, :tenant, 'manual', 'Bulk') ON CONFLICT DO NOTHING"),
             {"id": source, "tenant": tenant},

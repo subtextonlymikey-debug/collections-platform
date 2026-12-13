@@ -222,7 +222,7 @@ def test_tenant_session_rejects_ids_that_are_not_uuids(migrated_db):
                 pass
 
 
-# --- audit_log is append-only and financial data is never hard-deleted -------------------------
+# --- audit_log is append-only and financial data is never hard-deleted ---
 
 
 def test_audit_log_can_be_written_and_read(migrated_db, tenant_a):
@@ -282,7 +282,7 @@ def test_webhook_events_are_insert_only_apart_from_resolution_columns(migrated_d
             session.execute(text("DELETE FROM webhook_events"))
 
 
-# --- tenants: a tenant can only change its own row ------------------------------------------
+# --- tenants: a tenant can only change its own row ---
 
 
 def tenant_name(db, tenant) -> str:

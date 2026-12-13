@@ -34,6 +34,9 @@ from app.models import (
     Payment,
     SyncRun,
     Tenant,
+    TenantHoliday,
+    TenantProfile,
+    TenantSettings,
     User,
 )
 
@@ -213,6 +216,17 @@ def create_tenant(database: Database, slug: str | None = None) -> TenantData:
         )  # fmt: skip
         session.execute(
             insert(SyncRun).values(id=t.sync_run_id, tenant_id=t.id, data_source_id=t.source_id)
+        )
+        session.execute(
+            insert(TenantProfile).values(
+                tenant_id=t.id, legal_name=f"Tenant {slug}", display_name=f"Tenant {slug}"
+            )
+        )
+        session.execute(insert(TenantSettings).values(tenant_id=t.id))
+        session.execute(
+            insert(TenantHoliday).values(
+                tenant_id=t.id, holiday_date=date(2026, 10, 20), name="Diwali"
+            )
         )
         session.execute(
             insert(AuditLog).values(
