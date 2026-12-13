@@ -174,8 +174,9 @@ passwords, tokens, keys, hashes.
 
 ## Known gaps
 
-* No IP-based throttling or generic rate limiting until **P5** (per-account lockout only).
-* No e-mail based password reset or invitations until **P14**; owners set temporary passwords.
+* Per-account lockout is described above; rate limiting per IP, user and API key is in
+  docs/security.md.
+* No e-mail based password reset or invitations until e-mail sending exists; owners set temporary passwords.
 * No two-factor, social login or single sign-on yet (no columns reserved for them).
 * One signing key (`kid v1`); rotation needs a second key added in code.
 * Expired and rotated refresh tokens stay in `refresh_tokens` until a retention job (P5) removes them.

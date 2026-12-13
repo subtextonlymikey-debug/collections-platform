@@ -19,10 +19,10 @@ echo "=== services"
 docker compose ps
 echo
 echo "=== alembic upgrade head"
-docker compose exec -T api alembic upgrade head
+docker compose run --rm -T migrate alembic upgrade head
 echo
 echo "=== alembic check (models and migrations must agree)"
-docker compose exec -T api alembic check
+docker compose run --rm -T migrate alembic check
 echo
 echo "=== create the first owners with the command-line tool"
 printf '%s\n' "$A_PW" | docker compose exec -T api python -m app.cli create-owner \

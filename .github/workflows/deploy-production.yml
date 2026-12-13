@@ -20,6 +20,9 @@ jobs:
     uses: ./.github/workflows/ci.yml
   deploy:
     needs: ci
+    # Off until a server exists: set the repository variable PRODUCTION_ENABLED to true
+    # (Settings > Secrets and variables > Actions > Variables). See infra/README.md.
+    if: ${{ vars.PRODUCTION_ENABLED == 'true' }}
     uses: ./.github/workflows/deploy.yml
     with:
       environment: production

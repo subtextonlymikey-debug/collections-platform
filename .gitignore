@@ -38,3 +38,9 @@ coverage/
 .DS_Store
 Thumbs.db
 *.log
+
+# --- Work files that must never be committed (zips, patches, transcripts) ---
+*.zip
+*.patch
+*-transcript.txt
+recent-commits.txt
