@@ -53,7 +53,7 @@ servers** (or at minimum separate directories with a different `COMPOSE_PROJECT_
    `APP_DATABASE_URL is required`.
    `COMPOSE_PROJECT_NAME` **must be set** (keeps the database volume the same across
    releases; `deploy.sh` refuses to run without it). WhatsApp and Razorpay values are
-   optional until those features exist (P11, P21); if empty the backend logs a warning at
+   optional until those features exist; if empty the backend logs a warning at
    startup. Do **not** set `IMAGE_TAG`/`IMAGE_PREFIX` here; deployments provide them. The
    backend will refuse to start if `SENTRY_DSN` is missing or anything is still a placeholder.
 
@@ -80,6 +80,11 @@ Then add, **per environment** (Settings > Environments):
 | Secret | `SSH_KNOWN_HOSTS` | output of `ssh-keyscan -t ed25519 <server>` (verify the fingerprint) |
 | Variable | `DEPLOY_PATH` | `/opt/app` |
 | Variable | `APP_URL` | `https://staging.example.com` / `https://app.example.com` |
+
+Deploys stay **off** until you create the repository variables `STAGING_ENABLED` and
+`PRODUCTION_ENABLED` (Settings > Secrets and variables > Actions > Variables) with the
+value `true`. Until then the deploy jobs are skipped instead of failing for lack of a
+server.
 
 If GHCR packages are created private (default), nothing else is needed: the deploy job logs the
 server in to ghcr.io with its short-lived `GITHUB_TOKEN`.

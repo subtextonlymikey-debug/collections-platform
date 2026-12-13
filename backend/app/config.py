@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 # Integrations that do not exist in the code yet. They are OPTIONAL in every environment for
 # now: an empty group only produces a startup warning. The task that builds each integration
-# (WhatsApp: P11, Razorpay: P21) must make its own variables required at that point.
+# (WhatsApp, Razorpay) must make its own variables required at that point.
 WHATSAPP_VARIABLES = (
     "WHATSAPP_ACCESS_TOKEN",
     "WHATSAPP_PHONE_NUMBER_ID",
@@ -112,14 +112,14 @@ class Settings(BaseSettings):
     sentry_dsn: str | None = None
     sentry_traces_sample_rate: float = Field(default=0.0, ge=0.0, le=1.0)
 
-    # --- WhatsApp (optional until P11 builds it) -----------------------------------------
+    # --- WhatsApp (optional until it is built) -----------------------------------------
     whatsapp_access_token: SecretStr | None = None
     whatsapp_phone_number_id: str | None = None
     whatsapp_business_account_id: str | None = None
     whatsapp_verify_token: SecretStr | None = None
     whatsapp_app_secret: SecretStr | None = None
 
-    # --- Razorpay (optional until P21 builds it) -----------------------------------------
+    # --- Razorpay (optional until it is built) -----------------------------------------
     razorpay_key_id: str | None = None
     razorpay_key_secret: SecretStr | None = None
     razorpay_webhook_secret: SecretStr | None = None
@@ -178,7 +178,7 @@ class Settings(BaseSettings):
         problems: list[str] = []
 
         # Only Sentry is required for now. WhatsApp and Razorpay are optional until the
-        # tasks that build them (P11, P21) make their own variables required.
+        # tasks that build them make their own variables required.
         if self.sentry_dsn is None:
             problems.append(f"SENTRY_DSN is required when ENVIRONMENT={self.environment}")
 
