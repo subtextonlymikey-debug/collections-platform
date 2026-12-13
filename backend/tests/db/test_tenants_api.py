@@ -211,7 +211,7 @@ def test_a_real_png_or_jpeg_is_stored_and_served_safely(auth_env, data, content_
         assert served.headers["content-disposition"] == "inline"
         assert served.headers["cache-control"] == "no-store"
     [(_, _, after)] = events(auth_env, ws, "company.logo_set")
-    assert "logo" not in str(after).replace("logo_content_type", "").replace("logo_size", "")
+    assert set(after) == {"logo"} and set(after["logo"]) == {"size", "content_type"}
     assert str(PNG[:8]) not in str(after)  # the bytes are never in an event
 
 
