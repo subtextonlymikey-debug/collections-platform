@@ -86,13 +86,20 @@ def auth_env(make_database, make_settings) -> Iterator[AuthEnv]:
     from app.main import create_app  # imported late: it reads settings when first imported
 
     settings = make_settings(
-        ENVIRONMENT="local",
-        DATABASE_URL=db.owner_url,
-        APP_DATABASE_URL=db.app_url,
-        ARGON2_TIME_COST="2",
-        ARGON2_MEMORY_KIB="19456",
-        ARGON2_PARALLELISM="1",
-        REFRESH_COOKIE_PATH="/auth/refresh",  # tests call the API without the /api prefix
+        **{
+            "ENVIRONMENT": "local",
+            "DATABASE_URL": db.owner_url,
+            "APP_DATABASE_URL": db.app_url,
+            "ARGON2_TIME_COST": "2",
+            "ARGON2_MEMORY_KIB": "19456",
+            "ARGON2_PARALLELISM": "1",
+            "REFRESH_COOKIE_PATH": "/auth/refresh",  # tests call the API without the /api prefix
+            # P3/P4 tests are not about throttling: one fake client makes hundreds of requests.
+            # P5's own tests lower these on the running app (tests/db/test_p5_wiring.py).
+            "RATE_LIMIT_LOGIN_PER_MINUTE": "100000",
+            "RATE_LIMIT_USER_PER_MINUTE": "100000",
+            "RATE_LIMIT_API_KEY_PER_MINUTE": "100000",
+        }
     )
     engine = db.app_engine
     app = create_app(settings, engine)

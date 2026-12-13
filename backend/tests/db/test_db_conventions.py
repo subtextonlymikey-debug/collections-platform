@@ -21,6 +21,7 @@ def test_expected_tables_only():
         "tenants", "users", "data_sources", "api_keys", "parties", "invoices", "payments",
         "payment_allocations", "credit_notes", "sync_runs", "webhook_events", "audit_log",
         "refresh_tokens", "tenant_profile", "tenant_settings", "tenant_holidays",
+        "rate_limit_counters",  # P5: infrastructure table, no tenant_id by design
     }  # fmt: skip
 
 

@@ -5,16 +5,17 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import Field, field_validator
 
 from app.auth.dependencies import client_info, get_auth_service, require
 from app.auth.principals import UserPrincipal
 from app.auth.service import AuthService, ClientInfo
+from app.security.strict import ExactModel
 
 router = APIRouter(prefix="/api-keys", tags=["api-keys"])
 
 
-class ApiKeyCreate(BaseModel):
+class ApiKeyCreate(ExactModel):
     name: str = Field(min_length=1, max_length=100)
     scopes: list[str] = Field(min_length=1, max_length=10)
     data_source_id: uuid.UUID | None = None

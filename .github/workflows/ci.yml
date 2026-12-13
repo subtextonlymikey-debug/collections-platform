@@ -109,6 +109,12 @@ jobs:
         run: python -m pytest tests/db/test_db_migrations_with_data.py tests/db/test_db_migration_locks.py -v -s
       - name: "Proof: queries use the documented indexes (EXPLAIN on 100,000 invoices)"
         run: python -m pytest tests/db/test_db_query_plans.py -v -s
+      - name: "Proof: P5 security checks (audit, rate limiting, isolation self-check, wiring)"
+        run: >
+          python -m pytest tests/security tests/db/test_db_audit.py tests/db/test_db_audit_route.py
+          tests/db/test_db_ratelimit.py tests/db/test_db_isolation_check.py
+          tests/db/test_db_audit_plans.py tests/db/test_p5_wiring.py
+          tests/db/test_p5_audit_coverage.py -v -s
       - name: Show the PostgreSQL version this leg ran against
         run: psql "postgresql://ci:ci-only-password@localhost:5432/ci" -tAc "select version()"
 
@@ -221,7 +227,7 @@ jobs:
           psql_in_db() { docker compose -f docker-compose.yml exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' -- "$@"; }
           psql_in_db -c '\dt'
           psql_in_db -c "select relname, relrowsecurity as rls, relforcerowsecurity as forced from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' order by relname"
-          test "$(psql_in_db -tAc "select count(*) from pg_tables where schemaname = 'public' and tablename <> 'alembic_version'")" = "16"
+          test "$(psql_in_db -tAc "select count(*) from pg_tables where schemaname = 'public' and tablename <> 'alembic_version'")" = "17"
       - name: Smoke test through the reverse proxy
         run: |
           curl --fail --silent --show-error http://localhost/api/health

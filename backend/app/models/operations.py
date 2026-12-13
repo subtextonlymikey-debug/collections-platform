@@ -101,6 +101,7 @@ class AuditLog(UUIDPrimaryKeyMixin, TenantMixin, Base):
     after: Mapped[dict | None] = mapped_column(JSONB)
     ip: Mapped[str | None] = mapped_column(INET)
     request_id: Mapped[str | None] = mapped_column(Text)
+    user_agent: Mapped[str | None] = mapped_column(Text)  # truncated to 512 characters by the code
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
@@ -110,3 +111,12 @@ class AuditLog(UUIDPrimaryKeyMixin, TenantMixin, Base):
         Index("ix_audit_log_tenant_created_at", "tenant_id", "created_at"),
         Index("ix_audit_log_tenant_entity_entity_id", "tenant_id", "entity", "entity_id"),
     )
+
+
+# GET /audit: newest first with keyset pagination on (created_at, id).
+Index(
+    "ix_audit_log_tenant_created_at_id",
+    AuditLog.tenant_id,
+    AuditLog.created_at.desc(),
+    AuditLog.id.desc(),
+)

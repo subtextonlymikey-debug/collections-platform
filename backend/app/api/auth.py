@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import Field
 from sqlalchemy import select
 
 from app.auth.dependencies import (
@@ -17,13 +17,16 @@ from app.auth.principals import UserPrincipal
 from app.auth.service import AuthService, ClientInfo, SessionTokens
 from app.db import tenant_session
 from app.models import Tenant
+from app.security.dependencies import ip_limit
+from app.security.ratelimit import SCOPE_LOGIN_IP, SCOPE_REFRESH_IP
+from app.security.strict import ExactModel
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 REFRESH_COOKIE = "refresh_token"
 
 
-class LoginRequest(BaseModel):
+class LoginRequest(ExactModel):
     workspace: str = Field(min_length=1, max_length=63)
     email: str = Field(min_length=1, max_length=254)
     password: str = Field(min_length=1, max_length=256)
@@ -31,11 +34,11 @@ class LoginRequest(BaseModel):
     client_type: Literal["web", "native"] = "web"
 
 
-class RefreshRequest(BaseModel):
+class RefreshRequest(ExactModel):
     refresh_token: str | None = None  # bad tokens must give 401, not 422
 
 
-class ChangePasswordRequest(BaseModel):
+class ChangePasswordRequest(ExactModel):
     current_password: str = Field(min_length=1, max_length=256)
     new_password: str = Field(min_length=1, max_length=256)
 
@@ -66,7 +69,7 @@ def _session_body(tokens: SessionTokens, *, include_refresh: bool) -> dict[str, 
     return body
 
 
-@router.post("/login")
+@router.post("/login", dependencies=[Depends(ip_limit(SCOPE_LOGIN_IP))])
 def login(
     body: LoginRequest,
     request: Request,
@@ -80,7 +83,7 @@ def login(
     return _session_body(tokens, include_refresh=body.client_type == "native")
 
 
-@router.post("/refresh")
+@router.post("/refresh", dependencies=[Depends(ip_limit(SCOPE_REFRESH_IP))])
 def refresh(
     request: Request,
     response: Response,

@@ -9,12 +9,17 @@ from fastapi import FastAPI
 from sqlalchemy.engine import Engine
 
 from app.api import agent, api_keys, auth, debug, health, tenants, users
+from app.auth.dependencies import require
 from app.auth.errors import register_error_handlers
 from app.auth.factory import build_auth_service
 from app.auth.middleware import NoStoreMiddleware
 from app.config import ConfigError, Settings, get_settings, warn_missing_integrations
+from app.db import get_engine
 from app.logging_config import configure_logging
 from app.middleware import RequestContextMiddleware
+from app.security.audit_routes import create_audit_router
+from app.security.install import install_security
+from app.security.isolation import check_isolation, enforce_isolation
 from app.sentry_setup import init_sentry
 from app.tenants.errors import register_tenant_error_handlers
 
@@ -30,7 +35,11 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     warn_missing_integrations(settings)
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(started: FastAPI) -> AsyncIterator[None]:
+        # Refuses to start (staging, production) if tenants are not isolated; warns in local.
+        started.state.isolation_report = enforce_isolation(
+            is_local=settings.is_local, checker=lambda: check_isolation(engine or get_engine())
+        )
         logger.info("backend started", extra={"app_domain": settings.app_domain})
         yield
         logger.info("backend stopping")
@@ -49,6 +58,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app.state.auth = build_auth_service(settings, engine)
     register_error_handlers(app)
     register_tenant_error_handlers(app)
+    install_security(app, settings)  # after the P3 handlers: one error shape; innermost middleware
     app.add_middleware(NoStoreMiddleware)
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.router)
@@ -56,6 +66,9 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
         auth.router, users.router, api_keys.router, agent.router, tenants.router
     ):
         app.include_router(router)
+    app.include_router(
+        create_audit_router(require("audit:read"), lambda request: request.app.state.auth.engine)
+    )
     if settings.is_local:
         app.include_router(debug.router)
     return app

@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.request_context import get_request_id
+from app.security.redaction import RedactingFilter, redact_text
 
 # Attributes every LogRecord has; anything else was passed via ``extra=`` and is emitted.
 _RESERVED = set(vars(logging.makeLogRecord({}))) | {"message", "asctime", "taskName"}
@@ -34,13 +35,17 @@ class JsonFormatter(logging.Formatter):
             if key not in _RESERVED and not key.startswith("_"):
                 payload[key] = value
         if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
+            # exc_text is the already-redacted text when the RedactingFilter ran; redact again
+            # anyway so a formatter used without the filter cannot leak.
+            text = record.exc_text or self.formatException(record.exc_info)
+            payload["exception"] = redact_text(text)
         return json.dumps(payload, default=str, ensure_ascii=False)
 
 
 def configure_logging(level: str, service: str, environment: str, release: str) -> None:
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter(service, environment, release))
+    handler.addFilter(RedactingFilter())  # secrets never reach the log output
 
     root = logging.getLogger()
     root.handlers[:] = [handler]
