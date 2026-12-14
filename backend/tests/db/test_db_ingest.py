@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import func, insert, select, text, update
+from psycopg import ClientCursor
+from sqlalchemy import event, func, insert, select, text, update
 
+from app import cli
 from app.db import tenant_session
 from app.ingest import service
 from app.ingest.service import BatchTooLarge, IngestFailed, UnknownDataSource, ingest_batch
@@ -229,3 +233,92 @@ def test_migration_is_safe_with_data_present(make_database):
     with database.owner_engine.connect() as connection:
         row = connection.execute(text("SELECT created_count, snapshot FROM sync_runs")).one()
     assert tuple(row) == (0, False)
+
+
+def missing(db, t, model):
+    query = select(model.source_id).where(model.missing_since.is_not(None))
+    return sorted(fetch(db, t, query))
+
+
+def test_snapshot_flags_then_clears_and_deletes_nothing(migrated_db, tenant_a):
+    full = [party(), invoice(), invoice("I2")]
+    run(migrated_db, tenant_a, full)
+    report = run(migrated_db, tenant_a, full[:2], snapshot=True)
+    assert (report.missing_flagged, counts(report)) == (1, (0, 0, 2, 0))
+    assert missing(migrated_db, tenant_a, Invoice) == ["I2"]
+    [gone] = fetch(migrated_db, tenant_a, select(Invoice).where(Invoice.source_id == "I2"))
+    assert (gone.status, gone.pending_amount, gone.deleted_at) == ("open", Decimal("100.00"), None)
+    back = run(migrated_db, tenant_a, full)
+    assert back.missing_cleared == 1
+    assert missing(migrated_db, tenant_a, Invoice) == []
+
+
+def test_snapshot_rejected_row_is_not_missing(migrated_db, tenant_a):
+    run(migrated_db, tenant_a, [party(), invoice()])
+    report = run(migrated_db, tenant_a,
+                 [party(), invoice(pending_amount="1.001")], snapshot=True)  # fmt: skip
+    assert (report.rejected, report.missing_flagged) == (1, 0)
+
+
+def test_snapshot_with_unidentified_row_flags_nothing(migrated_db, tenant_a):
+    run(migrated_db, tenant_a, [party(), invoice()])
+    report = run(migrated_db, tenant_a, [party(), "not a record"], snapshot=True)
+    assert report.snapshot_skipped
+    assert missing(migrated_db, tenant_a, Invoice) == []
+
+
+def test_raw_payload_is_scrubbed(migrated_db, tenant_a):
+    run(migrated_db, tenant_a, [party()], raw_payload={"api_key": "x", "rows": 1})
+    stored = fetch(migrated_db, tenant_a,
+                   select(SyncRun.raw_payload).where(SyncRun.raw_payload.is_not(None)))  # fmt: skip
+    assert {"rows": 1} in stored
+
+
+def test_cli_exit_codes(migrated_db, tenant_a, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cli, "get_engine", lambda: migrated_db.app_engine)
+    path = tmp_path / "batch.jsonl"
+    args = ["ingest-file", "--tenant", tenant_a.slug, "--data-source", str(tenant_a.source_id),
+            "--file", str(path)]  # fmt: skip
+    path.write_text(json.dumps(party()) + "\n", encoding="utf-8")
+    assert cli.main(args) == 0
+    path.write_text("{broken\n", encoding="utf-8")
+    assert cli.main(args) == 1
+    path.unlink()
+    assert cli.main(args) == 1
+    assert "invalid_json" in capsys.readouterr().out
+
+
+def test_load_20000_invoices(migrated_db, tenant_a, capsys):
+    run(migrated_db, tenant_a, [party()])
+    started = time.monotonic()
+    for start in range(0, 20_000, 5000):
+        batch = [invoice(f"L{i:05d}") for i in range(start, start + 5000)]
+        assert run(migrated_db, tenant_a, batch).created == 5000
+    elapsed = time.monotonic() - started
+    with capsys.disabled():
+        print(f"\n20,000 invoices loaded in {elapsed:.1f} s")
+    assert elapsed < 300
+
+
+def test_upsert_uses_the_unique_index(migrated_db, tenant_a):
+    seen = []
+
+    def capture(connection, cursor, statement, parameters, context, executemany):
+        if statement.startswith("INSERT INTO invoices"):
+            seen.append((statement, parameters))
+
+    engine = migrated_db.app_engine
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        run(migrated_db, tenant_a, [party(), invoice()])
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    statement, parameters = seen[0]
+    with engine.connect() as connection:
+        # ClientCursor interpolates on the client, so EXPLAIN gets no server-side parameters.
+        cursor = ClientCursor(connection.connection.driver_connection)
+        cursor.execute("SELECT set_config('app.tenant_id', %s, true)", [str(tenant_a.id)])
+        cursor.execute("EXPLAIN " + statement, parameters)
+        plan = "\n".join(row[0] for row in cursor.fetchall())
+        connection.rollback()
+    assert "Conflict Arbiter Indexes: uq_invoices_source" in plan

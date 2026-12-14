@@ -20,6 +20,8 @@ from app.ingest import normalize as n
 from app.ingest.checks import P4_CHECKS
 from app.ingest.errors import Code, IngestError
 from app.ingest.hashing import content_hash
+from app.ingest.present import present_ids
+from app.ingest.raw import prepare_raw
 from app.ingest.schema import (
     Allocation,
     CreditNote,
@@ -65,6 +67,9 @@ class IngestResult:
     updated: int = 0
     unchanged: int = 0
     rejected: int = 0
+    missing_flagged: int = 0
+    missing_cleared: int = 0
+    snapshot_skipped: bool = False
     warnings: list[dict] = field(default_factory=list)
     errors: list[dict] = field(default_factory=list)
 
@@ -99,6 +104,9 @@ def _validate(batch: Sequence[object], result: IngestResult) -> dict[type, list]
     grouped: dict[type, list] = {kind: [] for kind in ORDER}
     seen: set[tuple[type, str]] = set()
     for row, item in enumerate(batch):
+        if isinstance(item, IngestError):  # an unreadable line
+            result.reject(row, None, item.code)
+            continue
         try:
             record = parse_record(item, P4_CHECKS)
         except IngestError as error:
@@ -343,7 +351,40 @@ def _write_chunk(ctx: _Context, kind: type, chunk: list) -> None:
             ctx.result.reject(row, record.source_id, _database_code(error))
 
 
-def _start(ctx: _Context, received: int, batch_id: str | None) -> tuple[uuid.UUID | None, dict]:
+def _mark_missing(ctx: _Context, batch: Sequence[object], snapshot: bool) -> None:
+    """D6: only ``missing_since`` changes. Nothing is deleted, closed or zeroed."""
+    present, complete = present_ids(batch)
+    flag = snapshot and complete
+    ctx.result.snapshot_skipped = snapshot and not complete
+    kinds = {"party": Party, "invoice": Invoice, "payment": Payment, "credit_note": CreditNote}
+    with ctx.session() as session:
+        for name, kind in kinds.items():
+            table = TABLES[kind]
+            scope = [table.c.data_source_id == ctx.data_source_id, table.c.source_id.is_not(None)]
+            if "deleted_at" in table.c:
+                scope.append(table.c.deleted_at.is_(None))
+            returned = update(table).where(
+                *scope, table.c.source_id.in_(present[name]), table.c.missing_since.is_not(None)
+            )
+            cleared = session.execute(
+                returned.values(missing_since=None).returning(table.c.id)
+            ).all()
+            ctx.result.missing_cleared += len(cleared)
+            if flag:
+                gone = update(table).where(
+                    *scope,
+                    table.c.source_id.not_in(present[name]),
+                    table.c.missing_since.is_(None),
+                )
+                flagged = session.execute(
+                    gone.values(missing_since=func.now()).returning(table.c.id)
+                ).all()
+                ctx.result.missing_flagged += len(flagged)
+
+
+def _start(
+    ctx: _Context, received: int, batch_id: str | None, snapshot: bool, raw_payload: object
+) -> tuple[uuid.UUID | None, dict]:
     """(run id, {}) for a new run, or (None, stored result) for a replayed batch_id."""
     with ctx.session() as session:
         if batch_id is not None:
@@ -364,7 +405,10 @@ def _start(ctx: _Context, received: int, batch_id: str | None) -> tuple[uuid.UUI
             tenant_id=ctx.tenant_id,
             data_source_id=ctx.data_source_id,
             records_received=received,
+            snapshot=snapshot,
         )
+        if raw_payload is not None:  # assigning None would store JSON null
+            run.raw_payload = prepare_raw(raw_payload)
         session.add(run)
         session.flush()
         return run.id, {}
@@ -389,6 +433,8 @@ def _finalize(
         "updated": result.updated,
         "unchanged": result.unchanged,
         "rejected": result.rejected,
+        "missing_flagged": result.missing_flagged,
+        "missing_cleared": result.missing_cleared,
     }
     # A fresh connection: the ingest connection may be the thing that broke.
     bind = engine if ctx.connection.invalidated else ctx.connection
@@ -435,10 +481,10 @@ def ingest_batch(
     *,
     snapshot: bool = False,
     batch_id: str | None = None,
+    raw_payload: object = None,
     engine: Engine | None = None,
 ) -> IngestResult:
-    if snapshot:
-        raise NotImplementedError("snapshot is delivered in batch 3")
+    """``snapshot=True`` means: this batch is EVERYTHING the data source holds."""
     if len(batch) > MAX_BATCH:
         raise BatchTooLarge(f"a batch holds at most {MAX_BATCH} records")
     if batch_id is not None:
@@ -454,7 +500,9 @@ def ingest_batch(
             connection.execute(text("SELECT pg_advisory_lock(hashtextextended(:key, 0))"), key)
             connection.commit()
             try:
-                return _run(engine, connection, tenant, source, batch, batch_id)
+                return _run(
+                    engine, connection, tenant, source, batch, batch_id, snapshot, raw_payload
+                )
             finally:
                 if not connection.invalidated:
                     connection.rollback()
@@ -470,7 +518,9 @@ def ingest_batch(
         raise IngestFailed("ingest failed; see the sync run for this data source")
 
 
-def _run(engine, connection, tenant, source, batch, batch_id) -> IngestResult:
+def _run(
+    engine, connection, tenant, source, batch, batch_id, snapshot, raw_payload
+) -> IngestResult:
     result = IngestResult()
     with tenant_session(tenant, engine=connection) as session:
         kind = session.execute(
@@ -481,7 +531,7 @@ def _run(engine, connection, tenant, source, batch, batch_id) -> IngestResult:
     ctx = _Context(
         tenant, source, "tally_sync" if kind == "tally" else "import", connection, result
     )
-    run_id, stored = _start(ctx, len(batch), batch_id)
+    run_id, stored = _start(ctx, len(batch), batch_id, snapshot, raw_payload)
     if run_id is None:
         return IngestResult(**stored)
 
@@ -493,6 +543,7 @@ def _run(engine, connection, tenant, source, batch, batch_id) -> IngestResult:
             rows = grouped[record_type]
             for start in range(0, len(rows), CHUNK):
                 _write_chunk(ctx, record_type, rows[start : start + CHUNK])
+        _mark_missing(ctx, batch, snapshot)
         completed = True
     finally:
         _finalize(ctx, engine, run_id, batch_id, completed)

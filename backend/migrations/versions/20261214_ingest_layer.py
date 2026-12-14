@@ -59,6 +59,7 @@ def upgrade() -> None:
             op.f(f"ck_sync_runs_{count}_count_non_negative"), "sync_runs", f"{count}_count >= 0"
         )
     op.add_column("sync_runs", sa.Column("result", postgresql.JSONB()))
+    op.add_column("sync_runs", sa.Column("raw_payload", postgresql.JSONB()))
     op.create_index(
         "uq_sync_runs_batch",
         "sync_runs",
@@ -70,6 +71,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_index("uq_sync_runs_batch", table_name="sync_runs")
+    op.drop_column("sync_runs", "raw_payload")
     op.drop_column("sync_runs", "result")
     for count in COUNTS:
         op.drop_constraint(op.f(f"ck_sync_runs_{count}_count_non_negative"), "sync_runs")

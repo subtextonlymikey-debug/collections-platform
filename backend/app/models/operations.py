@@ -44,6 +44,7 @@ class SyncRun(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, Base):
     unchanged_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     rejected_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     result: Mapped[dict | None] = mapped_column(JSONB)
+    raw_payload: Mapped[dict | None] = mapped_column(JSONB)
 
     __table_args__ = (
         ForeignKeyConstraint(

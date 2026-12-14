@@ -1,0 +1,5 @@
+{"type": "party", "source_id": "BAD-P1", "name": "Demo Bad Phone", "phone": "12345"}
+{"type": "invoice", "source_id": "BAD-I1", "party_source_id": "NO-SUCH-PARTY", "invoice_number": "DEMO/001", "invoice_date": "2026-11-01", "due_date": "2026-12-01", "original_amount": "1000.00", "pending_amount": "400.00", "status": "partial"}
+{"type": "invoice", "source_id": "BAD-I2", "party_source_id": "DEMO-P1", "invoice_number": "DEMO/001", "invoice_date": "2026-11-01", "due_date": "2026-12-01", "original_amount": "10.001", "pending_amount": "400.00", "status": "partial"}
+{"type": "party", "source_id": "BAD-P2", "name": "Demo Opt In", "whatsapp_opt_in": true}
+{not json

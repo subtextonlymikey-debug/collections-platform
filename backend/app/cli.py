@@ -2,6 +2,9 @@
 
   python -m app.cli create-owner --workspace acme --email you@acme.in      (runtime role)
 
+  python -m app.cli ingest-file --tenant acme --data-source <id> --file data.jsonl [--snapshot]
+      (runtime role; ``--file -`` reads standard input)
+
 Operator commands use the OWNER database role, so run them in the one-shot migrate container:
 
   docker compose run --rm migrate python -m app.cli create-tenant --slug acme --name "Acme" \
@@ -17,14 +20,21 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import json
 import sys
+import uuid
+from dataclasses import asdict
 
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.auth.errors import ApiError
 from app.auth.factory import build_auth_service
 from app.config import ConfigError, get_settings
-from app.db import build_engine
+from app.db import build_engine, get_engine, system_session
+from app.ingest.reader import read_batch
+from app.ingest.service import MAX_BATCH, IngestFailed, ingest_batch
+from app.models import Tenant
 from app.tenants import operator
 from app.tenants.validation import ValidationFailure
 
@@ -82,6 +92,28 @@ def change_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def ingest_file(args: argparse.Namespace) -> int:
+    if args.file == "-":
+        batch = read_batch(sys.stdin.buffer, MAX_BATCH)
+    else:
+        with open(args.file, "rb") as stream:
+            batch = read_batch(stream, MAX_BATCH)
+    engine = get_engine()
+    with system_session(engine=engine) as session:
+        tenant_id = session.execute(
+            select(Tenant.id).where(Tenant.slug == args.tenant)
+        ).scalar_one_or_none()
+    if tenant_id is None:
+        print("Error: unknown tenant", file=sys.stderr)
+        return 1
+    result = ingest_batch(
+        tenant_id, args.data_source, batch,
+        snapshot=args.snapshot, batch_id=args.batch_id, engine=engine,
+    )  # fmt: skip
+    print(json.dumps(asdict(result), indent=1, ensure_ascii=False))
+    return 1 if result.rejected else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -103,10 +135,17 @@ def main(argv: list[str] | None = None) -> int:
     for command, text in (("suspend-tenant", "suspend"), ("activate-tenant", "activate")):
         sub = commands.add_parser(command, help=f"{text} a tenant")
         sub.add_argument("--slug", required=True)
+    ingest = commands.add_parser("ingest-file", help="load a JSON Lines file")
+    ingest.add_argument("--tenant", required=True, help="workspace code (tenant slug)")
+    ingest.add_argument("--data-source", required=True, type=uuid.UUID)
+    ingest.add_argument("--file", required=True, help="path, or - for standard input")
+    ingest.add_argument("--snapshot", action="store_true", help="the file is the whole source")
+    ingest.add_argument("--batch-id", help="makes a repeated run a no-op")
     args = parser.parse_args(argv)
     handlers = {
         "create-owner": create_owner, "create-tenant": create_tenant,
         "suspend-tenant": change_status, "activate-tenant": change_status,
+        "ingest-file": ingest_file,
     }  # fmt: skip
     try:
         return handlers[args.command](args)
@@ -118,6 +157,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {error.message}", file=sys.stderr)
     except IntegrityError:
         print("Error: the workspace code or e-mail is invalid or already used", file=sys.stderr)
+    except IngestFailed as error:
+        print(f"Error: {error}", file=sys.stderr)
+    except OSError:
+        print("Error: the file cannot be read", file=sys.stderr)
+    except SQLAlchemyError:
+        print("Error: the database request failed", file=sys.stderr)
     return 1
 
 
