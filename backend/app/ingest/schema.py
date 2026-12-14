@@ -233,9 +233,13 @@ def parse_record(data: object, checks: TaxChecks) -> Record:
     record = cls(**values)
     if isinstance(record, Invoice) and record.pending_amount > record.original_amount:
         raise IngestError(Code.PENDING_ABOVE_ORIGINAL, "pending_amount")
-    if isinstance(record, Party) and record.gstin and record.pan:
-        if record.gstin[2:12] != record.pan:
-            raise IngestError(Code.PAN_GSTIN_MISMATCH, "pan")
+    if (
+        isinstance(record, Party)
+        and record.gstin
+        and record.pan
+        and record.gstin[2:12] != record.pan
+    ):
+        raise IngestError(Code.PAN_GSTIN_MISMATCH, "pan")
     return record
 
 

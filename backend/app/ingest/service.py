@@ -31,8 +31,8 @@ from app.ingest.schema import (
     parse_record,
     warnings_for,
 )
-from app.models import DataSource, PaymentAllocation, SyncRun
 from app.models import CreditNote as CreditNoteRow
+from app.models import DataSource, PaymentAllocation, SyncRun
 from app.models import Invoice as InvoiceRow
 from app.models import Party as PartyRow
 from app.models import Payment as PaymentRow
