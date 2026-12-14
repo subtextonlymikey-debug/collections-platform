@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -36,6 +37,14 @@ class SyncRun(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, Base):
     records_received: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     records_changed: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     error: Mapped[str | None] = mapped_column(Text)
+    batch_id: Mapped[str | None] = mapped_column(Text)
+    snapshot: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    created_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    updated_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    unchanged_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    rejected_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    result: Mapped[dict | None] = mapped_column(JSONB)
+    raw_payload: Mapped[dict | None] = mapped_column(JSONB)
 
     __table_args__ = (
         ForeignKeyConstraint(
@@ -44,6 +53,18 @@ class SyncRun(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, Base):
         in_list("status", SYNC_STATUSES, "status_valid"),
         CheckConstraint("records_received >= 0", name="records_received_non_negative"),
         CheckConstraint("records_changed >= 0", name="records_changed_non_negative"),
+        CheckConstraint("created_count >= 0", name="created_count_non_negative"),
+        CheckConstraint("updated_count >= 0", name="updated_count_non_negative"),
+        CheckConstraint("unchanged_count >= 0", name="unchanged_count_non_negative"),
+        CheckConstraint("rejected_count >= 0", name="rejected_count_non_negative"),
+        Index(
+            "uq_sync_runs_batch",
+            "tenant_id",
+            "data_source_id",
+            "batch_id",
+            unique=True,
+            postgresql_where=text("batch_id IS NOT NULL"),
+        ),
         CheckConstraint(
             "finished_at IS NULL OR finished_at >= started_at", name="finished_after_started"
         ),

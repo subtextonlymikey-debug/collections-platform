@@ -77,6 +77,9 @@ class Party(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, SoftDeleteMixin, B
     tags: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")
     )
+    source_hash: Mapped[str | None] = mapped_column(Text)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    missing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         ForeignKeyConstraint(
@@ -121,6 +124,7 @@ class Invoice(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, SoftDeleteMixin,
     source_hash: Mapped[str | None] = mapped_column(Text)
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    missing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         ForeignKeyConstraint(["tenant_id", "party_id"], ["parties.tenant_id", "parties.id"]),
@@ -166,6 +170,10 @@ class Payment(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, Base):
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     notes: Mapped[str | None] = mapped_column(Text)
+    source_id: Mapped[str | None] = mapped_column(Text)
+    source_hash: Mapped[str | None] = mapped_column(Text)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    missing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         ForeignKeyConstraint(["tenant_id", "party_id"], ["parties.tenant_id", "parties.id"]),
@@ -186,6 +194,14 @@ class Payment(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, Base):
             "external_id",
             unique=True,
             postgresql_where=text("external_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_payments_source",
+            "tenant_id",
+            "data_source_id",
+            "source_id",
+            unique=True,
+            postgresql_where=_SOURCE_PREDICATE,
         ),
         Index("ix_payments_tenant_received_at", "tenant_id", "received_at"),
         Index("ix_payments_tenant_party_id", "tenant_id", "party_id"),
@@ -226,6 +242,7 @@ class CreditNote(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, SoftDeleteMix
     reason: Mapped[str | None] = mapped_column(Text)
     source_hash: Mapped[str | None] = mapped_column(Text)
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    missing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         ForeignKeyConstraint(["tenant_id", "party_id"], ["parties.tenant_id", "parties.id"]),

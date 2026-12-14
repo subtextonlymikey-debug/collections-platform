@@ -1,0 +1,5 @@
+{"type": "party", "source_id": "DEMO-P1", "name": "Demo Traders", "phone": "9000000001", "email": "demo@example.com", "credit_days": 30}
+{"type": "invoice", "source_id": "DEMO-I1", "party_source_id": "DEMO-P1", "invoice_number": "DEMO/001", "invoice_date": "2026-11-01", "due_date": "2026-12-01", "original_amount": "1000.00", "pending_amount": "350.00", "status": "partial"}
+{"type": "payment", "source_id": "DEMO-R1", "party_source_id": "DEMO-P1", "amount": "600.00", "method": "upi", "received_at": "2026-11-15T10:00:00+05:30"}
+{"type": "credit_note", "source_id": "DEMO-C1", "party_source_id": "DEMO-P1", "number": "CN/1", "amount": "50.00", "issued_on": "2026-11-20"}
+{"type": "allocation", "source_id": "DEMO-A1", "payment_source_id": "DEMO-R1", "invoice_source_id": "DEMO-I1", "amount": "600.00"}
