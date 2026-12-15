@@ -142,8 +142,10 @@ def test_party_lookup_by_name_uses_the_lower_name_index(bulk):
     print("\nparty by name (case-insensitive):")
     nodes = explain(bulk, "SELECT id FROM parties WHERE name_lower = 'party 777 enterprises'")
     used = index_scans(nodes)
-    assert "ix_parties_tenant_name_lower" in used, used
-    assert "name_lower" in used["ix_parties_tenant_name_lower"], used
+    names = ("ix_parties_tenant_name_lower", "ix_parties_tenant_name_lower_pattern")
+    index = next((name for name in names if name in used), None)
+    assert index is not None, used
+    assert "name_lower" in used[index], used
     assert_no_seq_scan(nodes, "parties")
 
 

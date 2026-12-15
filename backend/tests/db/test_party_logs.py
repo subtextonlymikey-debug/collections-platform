@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import pytest
 from sqlalchemy import text
 
@@ -30,6 +32,17 @@ pytestmark = pytest.mark.db
 
 NAME, EMAIL, NOTE = "Zebra Secret Traders", "zebra.secret@example.invalid", "zebra private note"
 SECRETS = (NAME, "Zebra", EMAIL, NOTE, PHONE, PHONE_2, GSTIN)
+
+
+@pytest.fixture(autouse=True)
+def _mute_the_test_client_log():
+    """httpx (the TEST client) logs every URL it requests, query string included. That is the
+    test, not the app. The app's own logs are what this file checks."""
+    client_log = logging.getLogger("httpx")
+    before = client_log.level
+    client_log.setLevel(logging.WARNING)
+    yield
+    client_log.setLevel(before)
 
 
 def test_nothing_personal_reaches_the_logs_or_error_bodies(auth_env, logs):
