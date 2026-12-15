@@ -99,6 +99,12 @@ BAD_ROWS = [
     ("parties", "ck_parties_language_valid", {"language": "fr"}),
     ("parties", "ck_parties_credit_days_non_negative", {"credit_days": -1}),
     ("parties", "ck_parties_opt_in_has_evidence", {"whatsapp_opt_in": True}),
+    ("parties", "ck_parties_opt_in_phone_e164_format", {"opt_in_phone": "9876543210"}),
+    ("parties", "ck_parties_opt_in_source_valid", {"opt_in_source": "carrier_pigeon"}),
+    ("parties", "ck_parties_version_positive", {"version": 0}),
+    ("parties", "ck_parties_merged_is_deleted", {"merged_into_id": "PARTY"}),
+    ("parties", "ck_parties_not_merged_into_self", {"id": "SELF", "merged_into_id": "SELF",
+                                                     "deleted_at": "NOW"}),
     ("invoices", "ck_invoices_original_amount_non_negative",
      {"original_amount": d("-1.00"), "pending_amount": d("-1.00")}),
     ("invoices", "ck_invoices_pending_amount_non_negative", {"pending_amount": d("-0.01")}),
@@ -191,6 +197,9 @@ BAD_ROWS = [
     ids=[f"{c}-{i}" for i, (_t, c, _o) in enumerate(BAD_ROWS)],
 )
 def test_check_constraint_rejects_bad_data(migrated_db, tenant_a, table, constraint, overrides):
+    marks = {"PARTY": tenant_a.party_id, "SELF": uuid.uuid4(), "NOW": NOW}
+    overrides = {key: marks.get(value, value) if isinstance(value, str) else value
+                 for key, value in overrides.items()}
     with pytest.raises(IntegrityError) as error:
         insert_row(migrated_db, tenant_a, table, **overrides)
     assert error.value.orig.diag.constraint_name == constraint
