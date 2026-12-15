@@ -9,6 +9,7 @@ import pytest
 from fastapi.routing import APIRoute
 
 from tests.auth_support import auth_env  # noqa: F401  (pytest fixture)
+from tests.db.party_support import grant, make_party, merge
 from tests.db.test_auth_api import NEW_PASSWORD, create_user, make_key
 from tests.db.test_tenants_api import FULL, PNG, SETTINGS, etag, put, upload
 
@@ -106,7 +107,53 @@ def case_holiday_removed(env, ws, owner):
     return env.request("DELETE", "/holidays/2027-01-26", owner), "holiday.removed"
 
 
+def case_party_create(env, ws, owner):
+    return env.request("POST", "/parties", owner, json={"name": "Coverage Co"}), "party.created"
+
+
+def case_party_update(env, ws, owner):
+    pid = make_party(env, owner)["id"]
+    response = env.request("PATCH", f"/parties/{pid}", owner, json={"notes": "x"},
+                           headers={"If-Match": '"1"'})  # fmt: skip
+    return response, "party.updated"
+
+
+def case_party_delete(env, ws, owner):
+    pid = make_party(env, owner)["id"]
+    return env.request("DELETE", f"/parties/{pid}", owner), "party.deleted"
+
+
+def case_party_restore(env, ws, owner):
+    pid = make_party(env, owner)["id"]
+    env.request("DELETE", f"/parties/{pid}", owner)
+    return env.request("POST", f"/parties/{pid}/restore", owner), "party.restored"
+
+
+def case_party_opt_in(env, ws, owner):
+    pid = make_party(env, owner, phone="9876543210")["id"]
+    return grant(env, owner, pid), "party.opt_in"
+
+
+def case_party_opt_out(env, ws, owner):
+    pid = make_party(env, owner, phone="9876543210")["id"]
+    grant(env, owner, pid)
+    return env.request("POST", f"/parties/{pid}/opt-out", owner), "party.opt_out"
+
+
+def case_party_merge(env, ws, owner):
+    survivor = make_party(env, owner, "Survivor")["id"]
+    other = make_party(env, owner, "Other")["id"]
+    return merge(env, owner, survivor, [other]), "party.merged"
+
+
 CASES = {
+    ("POST", "/parties"): case_party_create,
+    ("PATCH", "/parties/{party_id}"): case_party_update,
+    ("DELETE", "/parties/{party_id}"): case_party_delete,
+    ("POST", "/parties/{party_id}/restore"): case_party_restore,
+    ("POST", "/parties/{party_id}/opt-in"): case_party_opt_in,
+    ("POST", "/parties/{party_id}/opt-out"): case_party_opt_out,
+    ("POST", "/parties/merge"): case_party_merge,
     ("POST", "/auth/login"): case_login,
     ("POST", "/auth/logout"): case_logout,
     ("POST", "/auth/logout-all"): case_logout_all,

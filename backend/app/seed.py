@@ -135,7 +135,7 @@ def _seed_tenant(
                     "credit_days": (15, 30, 45, 60)[i % 4],
                     "language": ("en", "hi", "mr")[i % 3],
                     "whatsapp_opt_in": opted_in,
-                    "opt_in_source": "seed" if opted_in else None,
+                    "opt_in_source": "legacy_unverified" if opted_in else None,
                     "opt_in_at": now if opted_in else None,
                     "tags": ["demo"],
                 }

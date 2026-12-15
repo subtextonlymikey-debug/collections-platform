@@ -115,6 +115,13 @@ jobs:
           tests/db/test_db_ratelimit.py tests/db/test_db_isolation_check.py
           tests/db/test_db_audit_plans.py tests/db/test_p5_wiring.py
           tests/db/test_p5_audit_coverage.py -v -s
+      - name: "Proof: P7 party manager (consent, merge, concurrency, indexes at 20,000 parties)"
+        run: >
+          python -m pytest tests/parties tests/test_party_consent_guard.py
+          tests/db/test_party_api_basics.py tests/db/test_party_consent_api.py
+          tests/db/test_party_imports.py tests/db/test_party_merge_api.py
+          tests/db/test_party_listing.py tests/db/test_party_logs.py
+          tests/db/test_party_migration.py -v -s
       - name: Show the PostgreSQL version this leg ran against
         run: psql "postgresql://ci:ci-only-password@localhost:5432/ci" -tAc "select version()"
 

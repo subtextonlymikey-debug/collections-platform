@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy.engine import Engine
 
-from app.api import agent, api_keys, auth, debug, health, tenants, users
+from app.api import agent, api_keys, auth, debug, health, parties, tenants, users
 from app.auth.dependencies import require
 from app.auth.errors import register_error_handlers
 from app.auth.factory import build_auth_service
@@ -63,7 +63,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.router)
     for router in (
-        auth.router, users.router, api_keys.router, agent.router, tenants.router
+        auth.router, users.router, api_keys.router, agent.router, tenants.router, parties.router
     ):
         app.include_router(router)
     app.include_router(

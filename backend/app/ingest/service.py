@@ -126,7 +126,13 @@ def _validate(batch: Sequence[object], result: IngestResult) -> dict[type, list]
 def _ids(session, ctx: _Context, model, source_ids: set[str]) -> dict[str, uuid.UUID]:
     if not source_ids:
         return {}
-    query = select(model.source_id, model.id).where(
+    target = model.id
+    if model is PartyRow:
+        # P7: a party that was merged into another resolves to the survivor, so the source
+        # system's old id keeps landing on the right customer. A merge never leaves a chain
+        # (it repoints earlier merges), so one step is enough.
+        target = func.coalesce(PartyRow.merged_into_id, PartyRow.id)
+    query = select(model.source_id, target).where(
         model.data_source_id == ctx.data_source_id, model.source_id.in_(source_ids)
     )
     return dict(session.execute(query).all())

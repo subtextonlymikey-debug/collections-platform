@@ -8,6 +8,7 @@ from __future__ import annotations
 PERMISSIONS: tuple[str, ...] = (
     "parties:read",
     "parties:write",
+    "parties:merge",
     "invoices:read",
     "invoices:write",
     "invoices:approve",
@@ -36,6 +37,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
         {
             "parties:read",
             "parties:write",
+            "parties:merge",
             "invoices:read",
             "invoices:write",
             "invoices:approve",

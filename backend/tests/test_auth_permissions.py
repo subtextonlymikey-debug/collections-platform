@@ -24,9 +24,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 EXPECTED = {
     "owner": set(PERMISSIONS),
     "accountant": {
-        "parties:read", "parties:write", "invoices:read", "invoices:write", "invoices:approve",
-        "payments:read", "payments:record", "reminders:read", "reminders:configure",
-        "inbox:read", "inbox:reply", "reports:read", "settings:read", "audit:read",
+        "parties:read", "parties:write", "parties:merge", "invoices:read", "invoices:write",
+        "invoices:approve", "payments:read", "payments:record", "reminders:read",
+        "reminders:configure", "inbox:read", "inbox:reply", "reports:read", "settings:read",
+        "audit:read",
     },
     "staff": {
         "parties:read", "parties:write", "invoices:read", "invoices:write", "invoices:approve",
@@ -44,10 +45,10 @@ def test_every_role_against_every_permission(role, permission):
 
 def test_all_permission_names_from_the_brief_exist():
     assert set(PERMISSIONS) == {
-        "parties:read", "parties:write", "invoices:read", "invoices:write", "invoices:approve",
-        "payments:read", "payments:record", "reminders:read", "reminders:configure",
-        "inbox:read", "inbox:reply", "reports:read", "settings:read", "settings:manage",
-        "users:manage", "apikeys:manage", "audit:read",
+        "parties:read", "parties:write", "parties:merge", "invoices:read", "invoices:write",
+        "invoices:approve", "payments:read", "payments:record", "reminders:read",
+        "reminders:configure", "inbox:read", "inbox:reply", "reports:read", "settings:read",
+        "settings:manage", "users:manage", "apikeys:manage", "audit:read",
     }  # fmt: skip
 
 

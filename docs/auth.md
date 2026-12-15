@@ -76,6 +76,7 @@ test fails if it is out of date.
 |---|---|---|---|---|
 | `parties:read` | yes | yes | yes | yes |
 | `parties:write` | yes | yes | yes | - |
+| `parties:merge` | yes | yes | - | - |
 | `invoices:read` | yes | yes | yes | yes |
 | `invoices:write` | yes | yes | yes | - |
 | `invoices:approve` | yes | yes | yes | - |
@@ -91,6 +92,8 @@ test fails if it is out of date.
 | `users:manage` | yes | - | - | - |
 | `apikeys:manage` | yes | - | - | - |
 | `audit:read` | yes | yes | - | - |
+
+`parties:merge` (merge duplicate customers, and see deleted customers) is for owner and accountant only.
 
 Rules: only owners manage users and API keys; a user can never grant a role above their own; the last
 active owner can never be disabled or demoted (also not by themselves); role and active-status changes

@@ -41,6 +41,7 @@ from app.models.constants import (
     E164_REGEX,
     INVOICE_STATUSES,
     LANGUAGES,
+    OPT_IN_SOURCES,
     PAYMENT_METHODS,
     PAYMENT_SOURCES,
 )
@@ -80,13 +81,37 @@ class Party(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, SoftDeleteMixin, B
     source_hash: Mapped[str | None] = mapped_column(Text)
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     missing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # P7. ``version`` is bumped by the database trigger trg_parties_bump_version on EVERY update
+    # (also imports): it is the ETag of the API. ``opt_in_phone`` is the number the consent was
+    # given for. ``merged_into_id`` points a merged (and soft-deleted) party at its survivor.
+    version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
+    opt_in_phone: Mapped[str | None] = mapped_column(Text)
+    merged_into_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
     __table_args__ = (
         ForeignKeyConstraint(
             ["tenant_id", "data_source_id"], ["data_sources.tenant_id", "data_sources.id"]
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "merged_into_id"], ["parties.tenant_id", "parties.id"]
+        ),
         UniqueConstraint("tenant_id", "id"),
         CheckConstraint(f"phone_e164 ~ '{E164_REGEX}'", name="phone_e164_format"),
+        CheckConstraint(f"opt_in_phone ~ '{E164_REGEX}'", name="opt_in_phone_e164_format"),
+        CheckConstraint(
+            "opt_in_source IS NULL OR opt_in_source IN ("
+            + ", ".join(f"'{value}'" for value in OPT_IN_SOURCES)
+            + ")",
+            name="opt_in_source_valid",
+        ),
+        CheckConstraint("version >= 1", name="version_positive"),
+        CheckConstraint(
+            "merged_into_id IS NULL OR merged_into_id <> id", name="not_merged_into_self"
+        ),
+        # A merged party is always a soft-deleted party: it can never be listed or messaged.
+        CheckConstraint(
+            "merged_into_id IS NULL OR deleted_at IS NOT NULL", name="merged_is_deleted"
+        ),
         in_list("language", LANGUAGES, "language_valid"),
         CheckConstraint("credit_days >= 0", name="credit_days_non_negative"),
         CheckConstraint(
@@ -104,6 +129,26 @@ class Party(UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin, SoftDeleteMixin, B
         ),
         Index("ix_parties_tenant_name_lower", "tenant_id", "name_lower"),
         Index("ix_parties_tenant_phone_e164", "tenant_id", "phone_e164"),
+        # P7: prefix search. A plain btree on name_lower cannot serve LIKE/range prefix searches
+        # unless the database collation is "C"; text_pattern_ops works with every collation.
+        Index(
+            "ix_parties_tenant_name_lower_pattern",
+            "tenant_id",
+            "name_lower",
+            postgresql_ops={"name_lower": "text_pattern_ops"},
+        ),
+        Index(
+            "ix_parties_tenant_gstin",
+            "tenant_id",
+            "gstin",
+            postgresql_where=text("gstin IS NOT NULL"),
+        ),
+        Index(
+            "ix_parties_tenant_merged_into_id",
+            "tenant_id",
+            "merged_into_id",
+            postgresql_where=text("merged_into_id IS NOT NULL"),
+        ),
     )
 
 

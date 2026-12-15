@@ -79,7 +79,7 @@ def test_platform_fields_and_dispute_survive(migrated_db, tenant_a):
     run(migrated_db, tenant_a, [party(), invoice()])
     stamp = datetime(2026, 12, 1, tzinfo=UTC)
     change(migrated_db, tenant_a, update(Party).where(Party.source_id == "P1").values(
-        whatsapp_opt_in=True, opt_in_source="form", opt_in_at=stamp, do_not_remind=True,
+        whatsapp_opt_in=True, opt_in_source="website_form", opt_in_at=stamp, do_not_remind=True,
         notes="keep", tags=["vip"], language="hi"))  # fmt: skip
     change(migrated_db, tenant_a, update(Invoice).where(Invoice.source_id == "I1").values(
         status="disputed", promise_to_pay_date=stamp.date()))  # fmt: skip

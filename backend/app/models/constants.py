@@ -15,6 +15,15 @@ LANGUAGES = ("en", "hi", "mr")
 INVOICE_STATUSES = ("open", "partial", "paid", "disputed", "written_off", "cancelled")
 PAYMENT_METHODS = ("upi", "bank", "cash", "cheque", "other")
 PAYMENT_SOURCES = ("razorpay", "manual", "import", "tally_sync")
+# Where a party's WhatsApp consent came from (P7). The API accepts only the first five.
+# ``legacy_unverified`` is for rows that held an opt-in before consent was tied to a phone number
+# (migration 0014 relabels them; the seed uses it): it is never accepted from a client and such
+# a row never passes the consent rule.
+OPT_IN_SOURCES_ACCEPTED = (
+    "customer_reply", "signed_form", "website_form", "verbal_recorded", "imported_confirmed",
+)  # fmt: skip
+OPT_IN_SOURCE_LEGACY = "legacy_unverified"
+OPT_IN_SOURCES = (*OPT_IN_SOURCES_ACCEPTED, OPT_IN_SOURCE_LEGACY)
 SYNC_STATUSES = ("running", "succeeded", "failed", "partial")
 WEBHOOK_SOURCES = ("whatsapp", "razorpay", "other")
 
