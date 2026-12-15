@@ -181,7 +181,7 @@ def no_seq_scan_of_parties(nodes):
 
 def test_name_prefix_search_uses_the_pattern_index(big):
     low = "party 77"
-    sql = (f"SELECT id FROM parties WHERE name_lower ~>=~ '{low}' "
+    sql = (f"SELECT id FROM parties WHERE name_lower ~>=~ '{low}' "  # noqa: S608
            f"AND name_lower ~<~ '{prefix_upper_bound(low)}'")  # fmt: skip
     nodes, millis = explain(big, sql)
     print(f"\nname prefix search, {BIG} parties: {millis:.3f} ms")
@@ -215,7 +215,7 @@ def test_phone_lookup_uses_the_phone_index(big):
 
 
 def test_gstin_lookup_uses_the_gstin_index(big):
-    nodes, millis = explain(big, f"SELECT id FROM parties WHERE gstin = '{GSTIN}'")
+    nodes, millis = explain(big, f"SELECT id FROM parties WHERE gstin = '{GSTIN}'")  # noqa: S608
     print(f"\ngstin lookup, {BIG} parties: {millis:.3f} ms")
     used = used_indexes(nodes)
     assert "ix_parties_tenant_gstin" in used, used

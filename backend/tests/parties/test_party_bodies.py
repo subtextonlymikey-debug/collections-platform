@@ -112,7 +112,7 @@ def test_notes_may_hold_new_lines_and_hindi():
 
 
 def test_source_owned_columns_are_exactly_the_canonical_fields():
-    assert schemas.SOURCE_OWNED_COLUMNS == {"name", "phone_e164", "email", "gstin", "credit_days"}
+    assert {"name", "phone_e164", "email", "gstin", "credit_days"} == schemas.SOURCE_OWNED_COLUMNS
     assert set(schemas.FIELDS) - {schemas.API_NAME[c] for c in schemas.SOURCE_OWNED_COLUMNS} == {
         "language", "notes", "tags", "do_not_remind",
     }  # fmt: skip

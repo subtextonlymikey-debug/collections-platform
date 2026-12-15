@@ -9,8 +9,8 @@ import pytest
 from fastapi.routing import APIRoute
 
 from tests.auth_support import auth_env  # noqa: F401  (pytest fixture)
-from tests.db.test_auth_api import NEW_PASSWORD, create_user, make_key
 from tests.db.party_support import grant, make_party, merge
+from tests.db.test_auth_api import NEW_PASSWORD, create_user, make_key
 from tests.db.test_tenants_api import FULL, PNG, SETTINGS, etag, put, upload
 
 pytestmark = pytest.mark.db

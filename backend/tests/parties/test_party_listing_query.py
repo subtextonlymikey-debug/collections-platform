@@ -102,7 +102,7 @@ def test_the_bound_really_brackets_every_string_with_the_prefix():
         for tail in ("", "a", "zzz", "\u0900", "\U0010ffff" * 2):
             assert prefix <= prefix + tail < bound
     assert prefix_upper_bound("abc") == "abd"
-    assert not "abd" < "abd" and "abd" >= prefix_upper_bound("abc")
+    assert not "abd" < "abd" and prefix_upper_bound("abc") <= "abd"
 
 
 def test_the_surrogate_gap_is_skipped():

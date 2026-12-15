@@ -90,7 +90,7 @@ def keys(n, name=None, phone=None, gstin=None) -> PartyKeys:
         ([keys(1, "a")], []),
         ([keys(1, "a"), keys(2, "b")], []),
         ([keys(1, "a"), keys(2, "a")], [DuplicateGroup("name", (pid(1), pid(2)))]),
-        ([keys(2, phone="+91")] + [keys(1, phone="+91")],
+        ([keys(2, phone="+91"), keys(1, phone="+91")],
          [DuplicateGroup("phone", (pid(1), pid(2)))]),
         ([keys(1, gstin="G"), keys(2, gstin="G"), keys(3, gstin="H")],
          [DuplicateGroup("gstin", (pid(1), pid(2)))]),

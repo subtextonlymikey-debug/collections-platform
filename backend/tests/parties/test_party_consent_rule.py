@@ -81,7 +81,7 @@ def test_a_fact_sheet_never_prints_a_phone_number():
 
 def test_the_database_list_is_the_accepted_list_plus_the_legacy_label():
     accepted, legacy = constants.OPT_IN_SOURCES_ACCEPTED, constants.OPT_IN_SOURCE_LEGACY
-    assert constants.OPT_IN_SOURCES == (*accepted, legacy)
+    assert (*accepted, legacy) == constants.OPT_IN_SOURCES
     assert constants.OPT_IN_SOURCE_LEGACY not in constants.OPT_IN_SOURCES_ACCEPTED
     assert set(constants.OPT_IN_SOURCES_ACCEPTED) == {
         "customer_reply", "signed_form", "website_form", "verbal_recorded", "imported_confirmed",
