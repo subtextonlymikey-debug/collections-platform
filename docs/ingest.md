@@ -33,6 +33,10 @@ Order: parties, invoices, payments, credit notes, allocations.
 - A repeated `batch_id` returns the first result and writes nothing. A crashed run can be retried.
 - Disputed invoices stay disputed unless the source says paid, cancelled or written_off.
 - Soft-deleted records are not changed (warning `soft_deleted`).
+- **Merged parties (P7).** A party that was merged into another one is soft-deleted and carries
+  `merged_into_id`. A record that refers to its `source_id` (an invoice, payment or credit note)
+  is attached to the SURVIVOR, not to the merged row, and an unchanged re-import never moves a
+  record back. The merged party's own record is never changed. A merge never leaves a chain.
 - Only one ingest runs per data source at a time. A second one waits, up to the statement timeout.
 - Warnings: `due_before_issue`, `soft_deleted`, `dispute_overridden_by_source`.
 
